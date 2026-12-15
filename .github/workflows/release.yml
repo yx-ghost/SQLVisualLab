@@ -1,0 +1,74 @@
+name: Release macOS App
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.2.0)'
+        required: true
+        default: 'v0.2.0'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Publish macOS Release (arm64)
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer || true
+
+      - name: Build Release App
+        run: |
+          xcodebuild build \
+            -project SQLVisualLab.xcodeproj \
+            -scheme SQLVisualLab \
+            -configuration Release \
+            -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath build \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Package .zip and .dmg
+        run: |
+          mkdir -p dist/dmg_root
+          APP_PATH="build/Build/Products/Release/SQLVisualLab.app"
+          cp -R "$APP_PATH" dist/dmg_root/
+          ln -s /Applications dist/dmg_root/Applications
+
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "dist/SQLVisualLab-macOS-arm64.zip"
+          hdiutil create -volname "SQLVisualLab" -srcfolder dist/dmg_root -ov -format UDZO "dist/SQLVisualLab-macOS-arm64.dmg"
+
+          cd dist
+          shasum -a 256 SQLVisualLab-macOS-arm64.zip SQLVisualLab-macOS-arm64.dmg > SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          name: "SQLVisualLab ${{ github.event.inputs.tag || github.ref_name }}"
+          body: |
+            ## SQLVisualLab macOS (Apple Silicon / arm64)
+
+            ### Downloads
+            - `SQLVisualLab-macOS-arm64.dmg`: Drag `SQLVisualLab.app` into `Applications`.
+            - `SQLVisualLab-macOS-arm64.zip`: Portable `.app` archive.
+            - `SHA256SUMS.txt`: Checksums.
+
+            > **Note (Unsigned Preview Build)**: On first launch, if macOS Gatekeeper warns that the app is from an unidentified developer, right-click `SQLVisualLab.app` → **Open**, or run:
+            > ```bash
+            > xattr -cr /Applications/SQLVisualLab.app
+            > ```
+          files: |
+            dist/SQLVisualLab-macOS-arm64.dmg
+            dist/SQLVisualLab-macOS-arm64.zip
+            dist/SHA256SUMS.txt

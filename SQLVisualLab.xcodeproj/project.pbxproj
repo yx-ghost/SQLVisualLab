@@ -1,0 +1,586 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A10000010000000000000001 /* SQLVisualLabApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000110000000000000001 /* SQLVisualLabApp.swift */; };
+		A10000010000000000000002 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000110000000000000002 /* RootView.swift */; };
+		A10000010000000000000003 /* Project.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000110000000000000003 /* Project.swift */; };
+		A10000010000000000000004 /* AppDependencies.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000110000000000000004 /* AppDependencies.swift */; };
+		A10000010000000000000005 /* CSVTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000110000000000000005 /* CSVTable.swift */; };
+		A10000010000000000000006 /* CSVImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000110000000000000006 /* CSVImporter.swift */; };
+		A10000010000000000000007 /* CSVImportViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000110000000000000007 /* CSVImportViewModel.swift */; };
+		A10000010000000000000008 /* QueryResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000110000000000000008 /* QueryResult.swift */; };
+		A10000010000000000000009 /* DuckDBEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000110000000000000009 /* DuckDBEngine.swift */; };
+		A1000001000000000000000A /* QueryViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000011000000000000000A /* QueryViewModel.swift */; };
+		A1000001000000000000000B /* DuckDB in Frameworks */ = {isa = PBXBuildFile; productRef = A10000810000000000000001 /* DuckDB */; };
+		A1000001000000000000000C /* SQLParserService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000011000000000000000B /* SQLParserService.swift */; };
+		A1000001000000000000000D /* SQLVisualLabTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000011000000000000000C /* SQLVisualLabTests.swift */; };
+		A1000001000000000000000E /* XCTest.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1000011000000000000000E /* XCTest.framework */; };
+		A1000001000000000000000F /* Relationship.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000011000000000000000F /* Relationship.swift */; };
+		A10000010000000000000010 /* RelationshipViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000110000000000000010 /* RelationshipViewModel.swift */; };
+		A10000010000000000000011 /* ProjectRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000110000000000000011 /* ProjectRepository.swift */; };
+		A10000010000000000000012 /* SQLFileImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000110000000000000012 /* SQLFileImporter.swift */; };
+		A10000010000000000000013 /* TeachingPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000110000000000000013 /* TeachingPlan.swift */; };
+		A10000010000000000000014 /* SQLTeachingEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000110000000000000014 /* SQLTeachingEngine.swift */; };
+		A10000010000000000000015 /* TeachingPlayerViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000110000000000000015 /* TeachingPlayerViewModel.swift */; };
+		A10000010000000000000016 /* TeachingPlayerCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000110000000000000016 /* TeachingPlayerCard.swift */; };
+		A10000010000000000000017 /* SampleDatasets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000110000000000000017 /* SampleDatasets.swift */; };
+		A10000010000000000000018 /* DDLImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000110000000000000018 /* DDLImporter.swift */; };
+		A10000010000000000000019 /* AIService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000110000000000000019 /* AIService.swift */; };
+		A1000001000000000000001A /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000011000000000000001A /* KeychainStore.swift */; };
+		A1000001000000000000001B /* OpenAICompatibleAIService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000011000000000000001B /* OpenAICompatibleAIService.swift */; };
+		A1000001000000000000001C /* AIAssistantViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000011000000000000001C /* AIAssistantViewModel.swift */; };
+		A1000001000000000000001D /* AIAssistantSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000011000000000000001D /* AIAssistantSheet.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A10000100000000000000001 /* SQLVisualLab.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SQLVisualLab.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000110000000000000001 /* SQLVisualLabApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SQLVisualLabApp.swift; sourceTree = "<group>"; };
+		A10000110000000000000002 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		A10000110000000000000003 /* Project.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Project.swift; sourceTree = "<group>"; };
+		A10000110000000000000004 /* AppDependencies.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDependencies.swift; sourceTree = "<group>"; };
+		A10000110000000000000005 /* CSVTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CSVTable.swift; sourceTree = "<group>"; };
+		A10000110000000000000006 /* CSVImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CSVImporter.swift; sourceTree = "<group>"; };
+		A10000110000000000000007 /* CSVImportViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CSVImportViewModel.swift; sourceTree = "<group>"; };
+		A10000110000000000000008 /* QueryResult.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueryResult.swift; sourceTree = "<group>"; };
+		A10000110000000000000009 /* DuckDBEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuckDBEngine.swift; sourceTree = "<group>"; };
+		A1000011000000000000000A /* QueryViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueryViewModel.swift; sourceTree = "<group>"; };
+		A1000011000000000000000B /* SQLParserService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SQLParserService.swift; sourceTree = "<group>"; };
+		A1000011000000000000000C /* SQLVisualLabTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SQLVisualLabTests.swift; sourceTree = "<group>"; };
+		A1000011000000000000000D /* SQLVisualLabTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SQLVisualLabTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1000011000000000000000E /* XCTest.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = XCTest.framework; path = System/Library/Frameworks/XCTest.framework; sourceTree = SDKROOT; };
+		A1000011000000000000000F /* Relationship.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Relationship.swift; sourceTree = "<group>"; };
+		A10000110000000000000010 /* RelationshipViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelationshipViewModel.swift; sourceTree = "<group>"; };
+		A10000110000000000000011 /* ProjectRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectRepository.swift; sourceTree = "<group>"; };
+		A10000110000000000000012 /* SQLFileImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SQLFileImporter.swift; sourceTree = "<group>"; };
+		A10000110000000000000013 /* TeachingPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeachingPlan.swift; sourceTree = "<group>"; };
+		A10000110000000000000014 /* SQLTeachingEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SQLTeachingEngine.swift; sourceTree = "<group>"; };
+		A10000110000000000000015 /* TeachingPlayerViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeachingPlayerViewModel.swift; sourceTree = "<group>"; };
+		A10000110000000000000016 /* TeachingPlayerCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeachingPlayerCard.swift; sourceTree = "<group>"; };
+		A10000110000000000000017 /* SampleDatasets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleDatasets.swift; sourceTree = "<group>"; };
+		A10000110000000000000018 /* DDLImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DDLImporter.swift; sourceTree = "<group>"; };
+		A10000110000000000000019 /* AIService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIService.swift; sourceTree = "<group>"; };
+		A1000011000000000000001A /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
+		A1000011000000000000001B /* OpenAICompatibleAIService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenAICompatibleAIService.swift; sourceTree = "<group>"; };
+		A1000011000000000000001C /* AIAssistantViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIAssistantViewModel.swift; sourceTree = "<group>"; };
+		A1000011000000000000001D /* AIAssistantSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIAssistantSheet.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A10000200000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000001000000000000000B /* DuckDB in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000200000000000000005 /* Test Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000001000000000000000E /* XCTest.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A10000300000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				A10000300000000000000002 /* App */,
+				A10000300000000000000003 /* Presentation */,
+				A10000300000000000000004 /* Domain */,
+				A10000300000000000000005 /* Application */,
+				A10000300000000000000007 /* Infrastructure */,
+				A1000030000000000000000E /* Tests */,
+				A10000300000000000000006 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A10000300000000000000002 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				A10000110000000000000001 /* SQLVisualLabApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		A10000300000000000000003 /* Presentation */ = {
+			isa = PBXGroup;
+			children = (
+				A10000110000000000000002 /* RootView.swift */,
+				A10000110000000000000016 /* TeachingPlayerCard.swift */,
+				A1000011000000000000001D /* AIAssistantSheet.swift */,
+			);
+			path = Presentation;
+			sourceTree = "<group>";
+		};
+		A10000300000000000000004 /* Domain */ = {
+			isa = PBXGroup;
+			children = (
+				A10000300000000000000008 /* Project */,
+				A10000300000000000000009 /* Schema */,
+				A1000030000000000000000B /* Query */,
+				A1000030000000000000000D /* SQL */,
+				A10000300000000000000011 /* Teaching */,
+				A10000300000000000000012 /* AI */,
+			);
+			path = Domain;
+			sourceTree = "<group>";
+		};
+		A10000300000000000000005 /* Application */ = {
+			isa = PBXGroup;
+			children = (
+				A10000110000000000000004 /* AppDependencies.swift */,
+				A10000110000000000000007 /* CSVImportViewModel.swift */,
+				A1000011000000000000000A /* QueryViewModel.swift */,
+				A10000110000000000000010 /* RelationshipViewModel.swift */,
+				A10000110000000000000015 /* TeachingPlayerViewModel.swift */,
+				A1000011000000000000001C /* AIAssistantViewModel.swift */,
+			);
+			path = Application;
+			sourceTree = "<group>";
+		};
+		A10000300000000000000007 /* Infrastructure */ = {
+			isa = PBXGroup;
+			children = (
+				A1000030000000000000000A /* FileImport */,
+				A1000030000000000000000C /* Database */,
+				A10000300000000000000010 /* Project */,
+				A10000300000000000000013 /* AI */,
+			);
+			path = Infrastructure;
+			sourceTree = "<group>";
+		};
+		A10000300000000000000008 /* Project */ = {
+			isa = PBXGroup;
+			children = (
+				A10000110000000000000003 /* Project.swift */,
+				A1000011000000000000000F /* Relationship.swift */,
+			);
+			path = Project;
+			sourceTree = "<group>";
+		};
+		A10000300000000000000009 /* Schema */ = {
+			isa = PBXGroup;
+			children = (
+				A10000110000000000000005 /* CSVTable.swift */,
+				A10000110000000000000017 /* SampleDatasets.swift */,
+			);
+			path = Schema;
+			sourceTree = "<group>";
+		};
+		A1000030000000000000000A /* FileImport */ = {
+			isa = PBXGroup;
+			children = (
+				A10000110000000000000006 /* CSVImporter.swift */,
+				A10000110000000000000012 /* SQLFileImporter.swift */,
+				A10000110000000000000018 /* DDLImporter.swift */,
+			);
+			path = FileImport;
+			sourceTree = "<group>";
+		};
+		A1000030000000000000000B /* Query */ = {
+			isa = PBXGroup;
+			children = (
+				A10000110000000000000008 /* QueryResult.swift */,
+			);
+			path = Query;
+			sourceTree = "<group>";
+		};
+		A1000030000000000000000C /* Database */ = {
+			isa = PBXGroup;
+			children = (
+				A10000110000000000000009 /* DuckDBEngine.swift */,
+			);
+			path = Database;
+			sourceTree = "<group>";
+		};
+		A10000300000000000000010 /* Project */ = {
+			isa = PBXGroup;
+			children = (
+				A10000110000000000000011 /* ProjectRepository.swift */,
+			);
+			path = Project;
+			sourceTree = "<group>";
+		};
+		A1000030000000000000000D /* SQL */ = {
+			isa = PBXGroup;
+			children = (
+				A1000011000000000000000B /* SQLParserService.swift */,
+			);
+			path = SQL;
+			sourceTree = "<group>";
+		};
+		A10000300000000000000011 /* Teaching */ = {
+			isa = PBXGroup;
+			children = (
+				A10000110000000000000013 /* TeachingPlan.swift */,
+				A10000110000000000000014 /* SQLTeachingEngine.swift */,
+			);
+			path = Teaching;
+			sourceTree = "<group>";
+		};
+		A10000300000000000000012 /* AI */ = {
+			isa = PBXGroup;
+			children = (
+				A10000110000000000000019 /* AIService.swift */,
+			);
+			path = AI;
+			sourceTree = "<group>";
+		};
+		A10000300000000000000013 /* AI */ = {
+			isa = PBXGroup;
+			children = (
+				A1000011000000000000001A /* KeychainStore.swift */,
+				A1000011000000000000001B /* OpenAICompatibleAIService.swift */,
+			);
+			path = AI;
+			sourceTree = "<group>";
+		};
+		A1000030000000000000000E /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				A1000030000000000000000F /* SQLVisualLabTests */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		A1000030000000000000000F /* SQLVisualLabTests */ = {
+			isa = PBXGroup;
+			children = (
+				A1000011000000000000000C /* SQLVisualLabTests.swift */,
+			);
+			path = SQLVisualLabTests;
+			sourceTree = "<group>";
+		};
+		A10000300000000000000006 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A10000100000000000000001 /* SQLVisualLab.app */,
+				A1000011000000000000000D /* SQLVisualLabTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A10000400000000000000001 /* SQLVisualLab */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000600000000000000002 /* Build configuration list for PBXNativeTarget "SQLVisualLab" */;
+			buildPhases = (
+				A10000200000000000000002 /* Sources */,
+				A10000200000000000000001 /* Frameworks */,
+				A10000200000000000000003 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			packageProductDependencies = (
+				A10000810000000000000001 /* DuckDB */,
+			);
+			name = SQLVisualLab;
+			productName = SQLVisualLab;
+			productReference = A10000100000000000000001 /* SQLVisualLab.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A10000400000000000000002 /* SQLVisualLabTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000600000000000000003 /* Build configuration list for PBXNativeTarget "SQLVisualLabTests" */;
+			buildPhases = (
+				A10000200000000000000004 /* Test Sources */,
+				A10000200000000000000005 /* Test Frameworks */,
+				A10000200000000000000006 /* Test Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A10000B00000000000000001 /* PBXTargetDependency */,
+			);
+			name = SQLVisualLabTests;
+			productName = SQLVisualLabTests;
+			productReference = A1000011000000000000000D /* SQLVisualLabTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXContainerItemProxy section */
+		A10000A00000000000000001 /* Container proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000500000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A10000400000000000000001;
+			remoteInfo = SQLVisualLab;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXTargetDependency section */
+		A10000B00000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A10000400000000000000001 /* SQLVisualLab */;
+			targetProxy = A10000A00000000000000001 /* Container proxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin PBXProject section */
+		A10000500000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2720;
+				LastUpgradeCheck = 2720;
+			};
+			buildConfigurationList = A10000600000000000000001 /* Build configuration list for PBXProject "SQLVisualLab" */;
+			compatibilityVersion = "Xcode 16.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = A10000300000000000000001;
+			packageReferences = (
+				A10000910000000000000001 /* XCRemoteSwiftPackageReference "duckdb-swift" */,
+			);
+			productRefGroup = A10000300000000000000006 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A10000400000000000000001 /* SQLVisualLab */,
+				A10000400000000000000002 /* SQLVisualLabTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A10000200000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000200000000000000006 /* Test Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A10000200000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000010000000000000001 /* SQLVisualLabApp.swift in Sources */,
+				A10000010000000000000002 /* RootView.swift in Sources */,
+				A10000010000000000000003 /* Project.swift in Sources */,
+				A10000010000000000000004 /* AppDependencies.swift in Sources */,
+				A10000010000000000000005 /* CSVTable.swift in Sources */,
+				A10000010000000000000006 /* CSVImporter.swift in Sources */,
+				A10000010000000000000007 /* CSVImportViewModel.swift in Sources */,
+				A10000010000000000000008 /* QueryResult.swift in Sources */,
+				A10000010000000000000009 /* DuckDBEngine.swift in Sources */,
+				A1000001000000000000000A /* QueryViewModel.swift in Sources */,
+				A1000001000000000000000C /* SQLParserService.swift in Sources */,
+				A1000001000000000000000F /* Relationship.swift in Sources */,
+				A10000010000000000000010 /* RelationshipViewModel.swift in Sources */,
+				A10000010000000000000011 /* ProjectRepository.swift in Sources */,
+				A10000010000000000000012 /* SQLFileImporter.swift in Sources */,
+				A10000010000000000000013 /* TeachingPlan.swift in Sources */,
+				A10000010000000000000014 /* SQLTeachingEngine.swift in Sources */,
+				A10000010000000000000015 /* TeachingPlayerViewModel.swift in Sources */,
+				A10000010000000000000016 /* TeachingPlayerCard.swift in Sources */,
+				A10000010000000000000017 /* SampleDatasets.swift in Sources */,
+				A10000010000000000000018 /* DDLImporter.swift in Sources */,
+				A10000010000000000000019 /* AIService.swift in Sources */,
+				A1000001000000000000001A /* KeychainStore.swift in Sources */,
+				A1000001000000000000001B /* OpenAICompatibleAIService.swift in Sources */,
+				A1000001000000000000001C /* AIAssistantViewModel.swift in Sources */,
+				A1000001000000000000001D /* AIAssistantSheet.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000200000000000000004 /* Test Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000001000000000000000D /* SQLVisualLabTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		A10000910000000000000001 /* XCRemoteSwiftPackageReference "duckdb-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/duckdb/duckdb-swift.git";
+			requirement = {
+				kind = revision;
+				revision = 96108032fef17445a6bd8c7cd28de158941fea65;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A10000810000000000000001 /* DuckDB */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10000910000000000000001 /* XCRemoteSwiftPackageReference "duckdb-swift" */;
+			productName = DuckDB;
+		};
+/* End XCSwiftPackageProductDependency section */
+
+/* Begin XCBuildConfiguration section */
+		A10000700000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = App/Info.plist;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.sqlvisuallab.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		A10000700000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf-with-dsym;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = App/Info.plist;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.sqlvisuallab.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		A10000700000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		A10000700000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		A10000700000000000000005 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				ENABLE_TESTABILITY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.sqlvisuallab.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SQLVisualLab.app/Contents/MacOS/SQLVisualLab";
+			};
+			name = Debug;
+		};
+		A10000700000000000000006 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				ENABLE_TESTABILITY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.sqlvisuallab.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/SQLVisualLab.app/Contents/MacOS/SQLVisualLab";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A10000600000000000000001 /* Build configuration list for PBXProject "SQLVisualLab" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000700000000000000003 /* Debug */,
+				A10000700000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A10000600000000000000002 /* Build configuration list for PBXNativeTarget "SQLVisualLab" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000700000000000000001 /* Debug */,
+				A10000700000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A10000600000000000000003 /* Build configuration list for PBXNativeTarget "SQLVisualLabTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000700000000000000005 /* Debug */,
+				A10000700000000000000006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A10000500000000000000001 /* Project object */;
+}

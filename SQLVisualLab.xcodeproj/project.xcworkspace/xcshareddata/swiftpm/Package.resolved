@@ -1,0 +1,14 @@
+{
+  "originHash" : "41bc94ca92673f3c18ec745dd62311570c15046a12bcf677c2a55504bab520ed",
+  "pins" : [
+    {
+      "identity" : "duckdb-swift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/duckdb/duckdb-swift.git",
+      "state" : {
+        "revision" : "96108032fef17445a6bd8c7cd28de158941fea65"
+      }
+    }
+  ],
+  "version" : 3
+}

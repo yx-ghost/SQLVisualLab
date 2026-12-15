@@ -1,0 +1,49 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Xcode
+DerivedData/
+build/
+*.pbxuser
+!default.pbxuser
+*.mode1v3
+!default.mode1v3
+*.mode2v3
+!default.mode2v3
+*.perspectivev3
+!default.perspectivev3
+xcuserdata/
+*.xccheckout
+*.moved-aside
+*.xcscmblueprint
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# Python / Sidecar venv
+.venv/
+__pycache__/
+*.pyc
+
+# Local scratch & test artifacts
+*.xcresult
+.gemini/
+
+# Internal project planning, status & probes (local only)
+01_PRODUCT_REQUIREMENTS.md
+02_UX_AND_UI_SPEC.md
+03_TECHNICAL_ARCHITECTURE.md
+04_SQL_TEACHING_ENGINE.md
+05_ROADMAP_AND_TASKS.md
+06_TEST_STRATEGY.md
+PROJECT_STATUS.md
+AGENTS.md
+Phase0Probes/
