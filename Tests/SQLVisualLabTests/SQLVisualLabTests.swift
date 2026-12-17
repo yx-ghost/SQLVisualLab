@@ -1214,4 +1214,44 @@ final class SQLVisualLabTests: XCTestCase {
         XCTAssertFalse(player.hasActiveLineageSelection)
         XCTAssertNil(player.selectedResultRowIndex)
     }
+
+    // MARK: - SQL Comparison Mode Tests
+
+    @MainActor
+    func testSQLComparisonViewModelComparesInnerVsLeftJoinAndFindsDiffRows() throws {
+        let tables = makeTeachingFixtureTables()
+        let vm = SQLComparisonViewModel()
+        vm.applyPreset(SQLComparisonViewModel.builtInPresets[0]) // INNER JOIN vs LEFT JOIN
+        vm.runComparison(tables: tables)
+
+        let report = try XCTUnwrap(vm.report)
+        XCTAssertTrue(report.left.isSuccess)
+        XCTAssertTrue(report.right.isSuccess)
+
+        let diff = try XCTUnwrap(report.rowDiff)
+        XCTAssertTrue(diff.columnsEqual)
+        XCTAssertEqual(diff.leftRowCount, 3)
+        XCTAssertEqual(diff.rightRowCount, 5)
+        XCTAssertEqual(diff.commonRowCount, 3)
+        XCTAssertEqual(diff.onlyInLeftRows, [])
+        XCTAssertEqual(diff.onlyInRightRows, [[nil, "赵六"], [nil, "钱七"]])
+        XCTAssertFalse(diff.areResultsIdentical)
+        XCTAssertFalse(report.stepSummaries.isEmpty)
+    }
+
+    @MainActor
+    func testSQLComparisonViewModelBlocksUnsafeSQL() throws {
+        let tables = makeTeachingFixtureTables()
+        let vm = SQLComparisonViewModel(
+            leftSQL: "SELECT id FROM departments",
+            rightSQL: "DELETE FROM departments"
+        )
+        vm.runComparison(tables: tables)
+
+        let report = try XCTUnwrap(vm.report)
+        XCTAssertTrue(report.left.isSuccess)
+        XCTAssertFalse(report.right.isSuccess)
+        XCTAssertNotNil(report.right.errorMessage)
+        XCTAssertNil(report.rowDiff)
+    }
 }

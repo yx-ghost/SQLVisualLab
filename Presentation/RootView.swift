@@ -7,6 +7,7 @@ struct RootView: View {
     @StateObject private var relationshipViewModel = RelationshipViewModel()
     @StateObject private var teachingPlayer = TeachingPlayerViewModel()
     @StateObject private var aiViewModel = AIAssistantViewModel()
+    @StateObject private var comparisonViewModel = SQLComparisonViewModel()
     @State private var isImportingCSV = false
     @State private var isImportingSQL = false
     @State private var isOpeningProject = false
@@ -15,6 +16,7 @@ struct RootView: View {
     @State private var isImportingDDL = false
     @State private var isShowingNLSQL = false
     @State private var isShowingAISettings = false
+    @State private var isShowingComparison = false
     @State private var exportDocument: SQLVisualLabProjectFile?
     @State private var projectErrorMessage: String?
 
@@ -27,6 +29,7 @@ struct RootView: View {
                 importCSV: { isImportingCSV = true },
                 importDDL: { isImportingDDL = true },
                 loadSampleData: { loadSampleDatasets() },
+                openComparison: { isShowingComparison = true },
                 openAISettings: { isShowingAISettings = true },
                 openProject: { isOpeningProject = true },
                 saveProject: { prepareProjectExport() }
@@ -171,6 +174,13 @@ struct RootView: View {
         .sheet(isPresented: $isShowingAISettings) {
             AISettingsSheet(aiViewModel: aiViewModel)
         }
+        .sheet(isPresented: $isShowingComparison) {
+            SQLComparisonSheet(
+                viewModel: comparisonViewModel,
+                tables: viewModel.tables,
+                currentEditorSQL: queryViewModel.sqlText
+            )
+        }
         .onChange(of: queryViewModel.teachingAnalysis) { newAnalysis in
             teachingPlayer.load(newAnalysis)
         }
@@ -229,6 +239,7 @@ private struct AppHeader: View {
     let importCSV: () -> Void
     let importDDL: () -> Void
     let loadSampleData: () -> Void
+    let openComparison: () -> Void
     let openAISettings: () -> Void
     let openProject: () -> Void
     let saveProject: () -> Void
@@ -264,6 +275,13 @@ private struct AppHeader: View {
                     .padding(.vertical, 6)
                     .background(Color.labContainer.opacity(0.8))
                     .clipShape(Capsule())
+
+                Button(action: openComparison) {
+                    Label("SQL 对比", systemImage: "arrow.left.arrow.right")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.regular)
+                .help("并排对比两条 SQL 的执行步骤与结果差异")
 
                 Button(action: openAISettings) {
                     Label("AI 配置", systemImage: hasSavedAPIKey ? "key.fill" : "key")
