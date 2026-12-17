@@ -12,6 +12,19 @@ enum SQLStatementKind: String, Sendable {
     case unsupported
 }
 
+struct SQLASTSummary: Equatable, Sendable {
+    let cteNames: [String]
+    let referencedTables: [String]
+    let hasSetOperation: Bool
+    let hasSubquery: Bool
+    let hasWindowFunction: Bool
+    let hasDistinct: Bool
+    let hasGroupBy: Bool
+    let hasHaving: Bool
+    let hasOrderBy: Bool
+    let hasLimit: Bool
+}
+
 enum SQLParseStatus: Equatable, Sendable {
     case supported
     case unsupported(reason: String)
@@ -22,6 +35,21 @@ struct SQLParseResult: Equatable, Sendable {
     let dialect: SQLDialect
     let statementKind: SQLStatementKind
     let normalizedSQL: String?
+    let astSummary: SQLASTSummary?
+
+    init(
+        status: SQLParseStatus,
+        dialect: SQLDialect,
+        statementKind: SQLStatementKind,
+        normalizedSQL: String?,
+        astSummary: SQLASTSummary? = nil
+    ) {
+        self.status = status
+        self.dialect = dialect
+        self.statementKind = statementKind
+        self.normalizedSQL = normalizedSQL
+        self.astSummary = astSummary
+    }
 }
 
 protocol SQLParserService: Sendable {

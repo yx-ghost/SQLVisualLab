@@ -1008,4 +1008,78 @@ final class SQLVisualLabTests: XCTestCase {
         vm.resetPromptTemplates()
         XCTAssertEqual(vm.explainPromptTemplate, AIServiceDefaults.explainSystemPrompt)
     }
+
+    // MARK: - SwiftSQLParserService AST Tests
+
+    func testSwiftSQLParserExtractsASTSummaryForJoinAndAggregates() {
+        let sql = """
+        -- 统计部门平均薪资
+        SELECT DISTINCT d.name, AVG(e.salary) AS avg_salary
+        FROM departments d
+        INNER JOIN employees e ON d.id = e.dept_id
+        GROUP BY d.name
+        HAVING AVG(e.salary) > 10000
+        ORDER BY avg_salary DESC
+        LIMIT 5;
+        """
+        let result = SwiftSQLParserService().parse(sql, dialect: .postgresql)
+
+        XCTAssertEqual(result.status, .supported)
+        XCTAssertEqual(result.statementKind, .select)
+        XCTAssertEqual(result.astSummary?.referencedTables, ["departments", "employees"])
+        XCTAssertEqual(result.astSummary?.hasDistinct, true)
+        XCTAssertEqual(result.astSummary?.hasGroupBy, true)
+        XCTAssertEqual(result.astSummary?.hasHaving, true)
+        XCTAssertEqual(result.astSummary?.hasOrderBy, true)
+        XCTAssertEqual(result.astSummary?.hasLimit, true)
+        XCTAssertEqual(result.astSummary?.hasSubquery, false)
+        XCTAssertEqual(result.astSummary?.hasSetOperation, false)
+    }
+
+    func testSwiftSQLParserExtractsCTENamesAndSubqueryAndWindowFlags() {
+        let sql = """
+        WITH dept_emp AS (
+            SELECT id, dept_id, salary,
+                   ROW_NUMBER() OVER (PARTITION BY dept_id ORDER BY salary DESC) AS rn
+            FROM employees
+        )
+        SELECT name FROM dept_emp
+        WHERE EXISTS (SELECT 1 FROM departments d WHERE d.id = dept_emp.dept_id);
+        """
+        let result = SwiftSQLParserService().parse(sql, dialect: .mysql)
+
+        XCTAssertEqual(result.status, .supported)
+        XCTAssertEqual(result.statementKind, .with)
+        XCTAssertEqual(result.astSummary?.cteNames, ["dept_emp"])
+        XCTAssertEqual(result.astSummary?.hasWindowFunction, true)
+        XCTAssertEqual(result.astSummary?.hasSubquery, true)
+        XCTAssertTrue(result.astSummary?.referencedTables.contains("employees") == true)
+        XCTAssertTrue(result.astSummary?.referencedTables.contains("departments") == true)
+    }
+
+    func testSwiftSQLParserDetectsSetOperationAndRejectsDMLDDLAndMultiStatements() {
+        let parser = SwiftSQLParserService()
+
+        let unionResult = parser.parse("SELECT id FROM departments UNION SELECT id FROM employees", dialect: .auto)
+        XCTAssertEqual(unionResult.status, .supported)
+        XCTAssertEqual(unionResult.astSummary?.hasSetOperation, true)
+
+        let quotedResult = parser.parse("SELECT 'DROP TABLE employees; DELETE' AS msg FROM departments", dialect: .mysql)
+        XCTAssertEqual(quotedResult.status, .supported)
+
+        for blocked in [
+            "DELETE FROM employees",
+            "DROP TABLE departments",
+            "CREATE TABLE t (id INT)",
+            "COPY employees TO '/tmp/out.csv'",
+            "SELECT 1; SELECT 2",
+            "/* unclosed"
+        ] {
+            let res = parser.parse(blocked, dialect: .auto)
+            guard case .unsupported = res.status else {
+                XCTFail("Expected unsupported for: \(blocked)")
+                continue
+            }
+        }
+    }
 }

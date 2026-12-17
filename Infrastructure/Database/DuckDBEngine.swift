@@ -5,7 +5,7 @@ final class DuckDBEngine: DatabaseEngine {
     private let database: Database
     private let connection: Connection
     private let maxResultRows = 10_000
-    private let parser: SQLParserService = ConservativeSQLParserService()
+    private let parser: SQLParserService = SwiftSQLParserService()
 
     init() throws {
         database = try Database(store: .inMemory)

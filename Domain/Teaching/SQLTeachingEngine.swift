@@ -12,7 +12,7 @@ protocol SQLTeachingEngineProtocol: Sendable {
 struct SQLTeachingEngine: SQLTeachingEngineProtocol {
     private let parser: SQLParserService
 
-    init(parser: SQLParserService = ConservativeSQLParserService()) {
+    init(parser: SQLParserService = SwiftSQLParserService()) {
         self.parser = parser
     }
 

@@ -1,5 +1,5 @@
 {
-  "originHash" : "41bc94ca92673f3c18ec745dd62311570c15046a12bcf677c2a55504bab520ed",
+  "originHash" : "9b97f1904cd134cb107b7ea497f0f8352ae3709bbc78209c0f4fd35fe1820b95",
   "pins" : [
     {
       "identity" : "duckdb-swift",
@@ -7,6 +7,14 @@
       "location" : "https://github.com/duckdb/duckdb-swift.git",
       "state" : {
         "revision" : "96108032fef17445a6bd8c7cd28de158941fea65"
+      }
+    },
+    {
+      "identity" : "swiftsqlparser",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/godsarmy/SwiftSqlParser.git",
+      "state" : {
+        "revision" : "e01bb313c8bb00996e73c87672e9400cef1d5352"
       }
     }
   ],

@@ -39,7 +39,7 @@ final class AIAssistantViewModel: ObservableObject {
     init(
         aiService: AIService = OpenAICompatibleAIService(),
         keyStore: APIKeyStore = KeychainStore(),
-        parser: SQLParserService = ConservativeSQLParserService()
+        parser: SQLParserService = SwiftSQLParserService()
     ) {
         self.aiService = aiService
         self.keyStore = keyStore
