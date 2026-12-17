@@ -13,6 +13,9 @@ final class TeachingPlayerViewModel: ObservableObject {
     @Published private(set) var analysis: TeachingAnalysisResult?
     @Published private(set) var currentStepIndex: Int = 0
     @Published private(set) var isPlaying: Bool = false
+    @Published private(set) var selectedLineageRowID: String?
+    @Published private(set) var selectedLineageSourceRowIDs: Set<String> = []
+    @Published private(set) var selectedResultRowIndex: Int?
 
     private var playbackTask: Task<Void, Never>?
 
@@ -99,8 +102,72 @@ final class TeachingPlayerViewModel: ObservableObject {
 
     func load(_ newAnalysis: TeachingAnalysisResult?) {
         pause()
+        clearLineageSelection()
         analysis = newAnalysis
         currentStepIndex = 0
+    }
+
+    var finalResultSnapshot: TeachingRelationSnapshot? {
+        analysis?.relationsByID["result"]
+    }
+
+    var hasActiveLineageSelection: Bool {
+        !selectedLineageSourceRowIDs.isEmpty
+    }
+
+    var lineageSummaryText: String? {
+        guard !selectedLineageSourceRowIDs.isEmpty else { return nil }
+        let sorted = selectedLineageSourceRowIDs.sorted()
+        let preview = sorted.prefix(4).joined(separator: ", ")
+        if sorted.count > 4 {
+            return "血缘追踪：\(preview) 等 \(sorted.count) 条原始行"
+        }
+        return "血缘追踪：\(preview)"
+    }
+
+    func isLineageHighlighted(_ row: TeachingRow) -> Bool {
+        guard !selectedLineageSourceRowIDs.isEmpty else { return false }
+        if selectedLineageSourceRowIDs.contains(row.id) { return true }
+        return !Set(row.sourceRowIDs).isDisjoint(with: selectedLineageSourceRowIDs)
+    }
+
+    func selectLineage(row: TeachingRow, resultRowIndex: Int? = nil) {
+        if selectedLineageRowID == row.id {
+            clearLineageSelection()
+            return
+        }
+        selectedLineageRowID = row.id
+        selectedLineageSourceRowIDs = Set(row.sourceRowIDs)
+        selectedResultRowIndex = resultRowIndex
+    }
+
+    func selectResultRowForLineage(at index: Int, matchingValues rowValues: [String?]? = nil) {
+        guard isDynamicSimulationAvailable,
+              let resultSnap = finalResultSnapshot,
+              index >= 0, index < resultSnap.rows.count
+        else {
+            return
+        }
+        if selectedResultRowIndex == index {
+            clearLineageSelection()
+            return
+        }
+        let targetRow: TeachingRow
+        if let rowValues,
+           let matched = resultSnap.rows.first(where: { $0.values == rowValues }) {
+            targetRow = matched
+        } else {
+            targetRow = resultSnap.rows[index]
+        }
+        selectedLineageRowID = targetRow.id
+        selectedLineageSourceRowIDs = Set(targetRow.sourceRowIDs)
+        selectedResultRowIndex = index
+    }
+
+    func clearLineageSelection() {
+        selectedLineageRowID = nil
+        selectedLineageSourceRowIDs = []
+        selectedResultRowIndex = nil
     }
 
     func nextStep() {

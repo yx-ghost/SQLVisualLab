@@ -1171,4 +1171,47 @@ final class SQLVisualLabTests: XCTestCase {
         XCTAssertEqual(notExistsAnalysis.verificationStatus, .verifiedConsistent)
         XCTAssertEqual(notExistsAnalysis.simulatedResult?.rows, [["财务部"]])
     }
+
+    @MainActor
+    func testTeachingPlayerViewModelTracesAndHighlightsResultRowLineage() throws {
+        let tables = makeTeachingFixtureTables()
+        let duck = try DuckDBEngine()
+        for table in tables { try duck.load(table: table) }
+
+        let sql = """
+        SELECT d.name AS dept, e.name AS emp
+        FROM departments d
+        INNER JOIN employees e ON d.id = e.dept_id
+        ORDER BY e.id;
+        """
+        let actual = try duck.query(sql)
+        let analysis = SQLTeachingEngine().analyze(sql: sql, dialect: .postgresql, tables: tables, actualResult: actual)
+
+        let player = TeachingPlayerViewModel()
+        player.load(analysis)
+        XCTAssertFalse(player.hasActiveLineageSelection)
+
+        // Select first result row: ["技术部", "张三"]
+        player.selectResultRowForLineage(at: 0, matchingValues: ["技术部", "张三"])
+        XCTAssertTrue(player.hasActiveLineageSelection)
+        XCTAssertEqual(player.selectedResultRowIndex, 0)
+        XCTAssertEqual(player.selectedLineageSourceRowIDs, ["departments:1", "employees:1"])
+        XCTAssertNotNil(player.lineageSummaryText)
+
+        // Verify lineage highlights in the INNER JOIN step's input snapshots
+        guard let joinIndex = player.steps.firstIndex(where: { $0.operation == .innerJoin }) else {
+            return XCTFail("Missing INNER_JOIN step")
+        }
+        player.selectStep(at: joinIndex)
+        let leftInput = try XCTUnwrap(player.inputSnapshots.first)
+        let rightInput = try XCTUnwrap(player.inputSnapshots.last)
+
+        XCTAssertEqual(leftInput.rows.filter { player.isLineageHighlighted($0) }.map(\.id), ["departments:1"])
+        XCTAssertEqual(rightInput.rows.filter { player.isLineageHighlighted($0) }.map(\.id), ["employees:1"])
+
+        // Toggle off by selecting same result row again
+        player.selectResultRowForLineage(at: 0, matchingValues: ["技术部", "张三"])
+        XCTAssertFalse(player.hasActiveLineageSelection)
+        XCTAssertNil(player.selectedResultRowIndex)
+    }
 }

@@ -26,6 +26,9 @@ struct TeachingPlayerCard: View {
                         )
                     } else {
                         timelineControls
+                        if let lineageSummary = player.lineageSummaryText {
+                            lineageBanner(summary: lineageSummary)
+                        }
                         if let step = player.currentStep {
                             stepDetailView(step: step)
                         }
@@ -189,7 +192,9 @@ struct TeachingPlayerCard: View {
                     ForEach(player.inputSnapshots) { snapshot in
                         TeachingSnapshotGrid(
                             snapshot: snapshot,
-                            highlights: player.inputRowHighlights
+                            highlights: player.inputRowHighlights,
+                            isLineageHighlighted: { player.isLineageHighlighted($0) },
+                            onSelectRow: { player.selectLineage(row: $0) }
                         )
                     }
                 }
@@ -203,7 +208,9 @@ struct TeachingPlayerCard: View {
 
                         TeachingSnapshotGrid(
                             snapshot: outSnapshot,
-                            highlights: player.outputRowHighlights
+                            highlights: player.outputRowHighlights,
+                            isLineageHighlighted: { player.isLineageHighlighted($0) },
+                            onSelectRow: { player.selectLineage(row: $0) }
                         )
                     }
                     .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -211,11 +218,35 @@ struct TeachingPlayerCard: View {
             }
         }
     }
+
+    private func lineageBanner(summary: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "point.topleft.down.curvedto.point.bottomright.up")
+                .font(.caption)
+                .foregroundStyle(Color.accentColor)
+            Text(summary)
+                .font(.caption)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            Spacer()
+            Button("清除高亮") {
+                player.clearLineageSelection()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.mini)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(Color.accentColor.opacity(0.10))
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
 }
 
 private struct TeachingSnapshotGrid: View {
     let snapshot: TeachingRelationSnapshot
     let highlights: [String: TeachingRowHighlight]
+    let isLineageHighlighted: (TeachingRow) -> Bool
+    let onSelectRow: (TeachingRow) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -245,18 +276,31 @@ private struct TeachingSnapshotGrid: View {
 
                     ForEach(Array(snapshot.rows.prefix(50))) { row in
                         let highlight = highlights[row.id]
-                        HStack(spacing: 0) {
-                            ForEach(Array(row.values.enumerated()), id: \.offset) { _, val in
-                                Text(val ?? "NULL")
-                                    .font(.caption2.monospaced())
-                                    .foregroundStyle(val == nil ? .tertiary : .primary)
-                                    .frame(width: 96, alignment: .leading)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 5)
-                                    .lineLimit(1)
+                        let lineageMatch = isLineageHighlighted(row)
+                        Button {
+                            onSelectRow(row)
+                        } label: {
+                            HStack(spacing: 0) {
+                                ForEach(Array(row.values.enumerated()), id: \.offset) { _, val in
+                                    Text(val ?? "NULL")
+                                        .font(.caption2.monospaced())
+                                        .foregroundStyle(val == nil ? .tertiary : .primary)
+                                        .frame(width: 96, alignment: .leading)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 5)
+                                        .lineLimit(1)
+                                }
+                            }
+                            .background(rowBackground(for: highlight, lineageMatch: lineageMatch))
+                            .overlay(alignment: .leading) {
+                                if lineageMatch {
+                                    Rectangle()
+                                        .fill(Color.accentColor)
+                                        .frame(width: 3)
+                                }
                             }
                         }
-                        .background(rowBackground(for: highlight))
+                        .buttonStyle(.plain)
 
                         Divider()
                     }
@@ -270,7 +314,10 @@ private struct TeachingSnapshotGrid: View {
         }
     }
 
-    private func rowBackground(for highlight: TeachingRowHighlight?) -> Color {
+    private func rowBackground(for highlight: TeachingRowHighlight?, lineageMatch: Bool) -> Color {
+        if lineageMatch {
+            return Color.accentColor.opacity(0.18)
+        }
         switch highlight {
         case .matched, .emitted:
             return Color.green.opacity(0.12)

@@ -686,7 +686,14 @@ private struct WorkspaceView: View {
                     }
 
                     if let result = queryViewModel.result {
-                        ResultCard(result: result)
+                        ResultCard(
+                            result: result,
+                            canTraceLineage: teachingPlayer.isDynamicSimulationAvailable,
+                            selectedRowIndex: teachingPlayer.selectedResultRowIndex,
+                            onSelectRow: { index, values in
+                                teachingPlayer.selectResultRowForLineage(at: index, matchingValues: values)
+                            }
+                        )
                     }
 
                     PreviewCard(table: table)
@@ -875,6 +882,9 @@ private struct QueryCard: View {
 
 private struct ResultCard: View {
     let result: QueryResult
+    let canTraceLineage: Bool
+    let selectedRowIndex: Int?
+    let onSelectRow: ((Int, [String?]) -> Void)?
 
     var body: some View {
         LabCard {
@@ -883,7 +893,7 @@ private struct ResultCard: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("查询结果")
                             .font(.headline)
-                        Text("来自本地 DuckDB 的确定性执行结果")
+                        Text(canTraceLineage ? "来自本地 DuckDB 的确定性执行结果 · 点击行可反查教学步骤血缘" : "来自本地 DuckDB 的确定性执行结果")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -898,7 +908,12 @@ private struct ResultCard: View {
 
                 Divider()
 
-                QueryResultGrid(result: result)
+                QueryResultGrid(
+                    result: result,
+                    canTraceLineage: canTraceLineage,
+                    selectedRowIndex: selectedRowIndex,
+                    onSelectRow: onSelectRow
+                )
                     .frame(minHeight: 90, maxHeight: 300)
             }
         }
@@ -962,24 +977,47 @@ private struct PreviewCard: View {
 
 private struct QueryResultGrid: View {
     let result: QueryResult
+    let canTraceLineage: Bool
+    let selectedRowIndex: Int?
+    let onSelectRow: ((Int, [String?]) -> Void)?
 
     var body: some View {
         ScrollView([.horizontal, .vertical]) {
             Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 8) {
                 GridRow {
+                    if canTraceLineage {
+                        Text("血缘")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
                     ForEach(result.columns, id: \.self) { column in
                         Text(column).bold()
                     }
                 }
 
-                ForEach(Array(result.rows.enumerated()), id: \.offset) { _, row in
+                ForEach(Array(result.rows.enumerated()), id: \.offset) { rowIndex, row in
+                    let isSelected = selectedRowIndex == rowIndex
                     GridRow {
+                        if canTraceLineage {
+                            Button {
+                                onSelectRow?(rowIndex, row)
+                            } label: {
+                                Image(systemName: isSelected ? "scope" : "arrow.uturn.backward.circle")
+                                    .font(.caption)
+                                    .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .help("反查该结果行在教学步骤中的来源")
+                        }
                         ForEach(Array(row.enumerated()), id: \.offset) { _, value in
                             Text(value ?? "∅")
                                 .textSelection(.enabled)
                                 .lineLimit(1)
                         }
                     }
+                    .padding(.vertical, 2)
+                    .background(isSelected ? Color.accentColor.opacity(0.14) : Color.clear)
+                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                 }
             }
             .padding(16)
