@@ -53,7 +53,6 @@ struct SQLComparisonSheet: View {
                 }
                 .labelsHidden()
                 .pickerStyle(.segmented)
-                .frame(width: 210)
                 .fixedSize()
 
                 Button {
