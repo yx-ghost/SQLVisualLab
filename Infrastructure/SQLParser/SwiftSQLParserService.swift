@@ -34,8 +34,9 @@ struct SwiftSQLParserService: SQLParserService {
             return unsupported("查询包含不支持的语句：\(dangerous)。", dialect: dialect, kind: kind)
         }
 
-        let cleanForAST = normalizeWithRecursiveForAST(scan.strippedSQL)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanForAST = normalizeInExpressionsForAST(
+            normalizeWithRecursiveForAST(scan.strippedSQL)
+        ).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanForAST.isEmpty else {
             return unsupported("无法识别 SQL 类型。", dialect: dialect)
         }
@@ -109,6 +110,153 @@ struct SwiftSQLParserService: SQLParserService {
         }
         let range = NSRange(sql.startIndex..., in: sql)
         return regex.firstMatch(in: sql, options: [], range: range) != nil
+    }
+
+    /// Works around two `SwiftSqlParser` 1.1.0 parser quirks solely on the AST input copy:
+    /// 1. `NOT IN (...)` has `NOT` consumed by an earlier `matchKeyword("NOT") && matchKeyword("LIKE")` check,
+    ///    so rewrite `<lhs> NOT IN (...)` to `NOT (<lhs> IN (...))`.
+    /// 2. `IN (SELECT ...)` requires double parens `IN ((SELECT ...))` for `parsePrimaryExpression()` to emit `SubqueryExpression`.
+    private func normalizeInExpressionsForAST(_ sql: String) -> String {
+        let step1 = rewriteNotInToNotPrefix(sql)
+        return wrapInSubqueriesWithExtraParens(step1)
+    }
+
+    private func rewriteNotInToNotPrefix(_ sql: String) -> String {
+        let chars = Array(sql)
+        var result = ""
+        var quote: Character?
+        var i = 0
+
+        func isIdentChar(_ c: Character) -> Bool {
+            c.isLetter || c.isNumber || c == "_" || c == "." || c == "`" || c == "\""
+        }
+
+        while i < chars.count {
+            let c = chars[i]
+            if let q = quote {
+                result.append(c)
+                if c == q {
+                    if i + 1 < chars.count, chars[i + 1] == q {
+                        result.append(chars[i + 1])
+                        i += 2
+                        continue
+                    }
+                    quote = nil
+                }
+                i += 1
+                continue
+            }
+            if c == "'" {
+                quote = c
+                result.append(c)
+                i += 1
+                continue
+            }
+
+            // Match `NOT` keyword at word boundary
+            if (c == "N" || c == "n"),
+               i + 3 <= chars.count,
+               String(chars[i..<(i + 3)]).uppercased() == "NOT",
+               (i == 0 || !isIdentChar(chars[i - 1])),
+               (i + 3 == chars.count || !isIdentChar(chars[i + 3])) {
+                var j = i + 3
+                while j < chars.count && chars[j].isWhitespace { j += 1 }
+                if j + 2 <= chars.count,
+                   String(chars[j..<(j + 2)]).uppercased() == "IN",
+                   (j + 2 == chars.count || !isIdentChar(chars[j + 2])) {
+                    var k = j + 2
+                    while k < chars.count && chars[k].isWhitespace { k += 1 }
+                    if k < chars.count, chars[k] == "(" {
+                        // Find matching ')' for the IN list
+                        let scanner = TopLevelKeywordScanner(sql: sql)
+                        if let closeParen = scanner.matchingParen(fromOpenIndex: k) {
+                            // Extract the LHS identifier/token from the end of `result`
+                            var rChars = Array(result)
+                            while let last = rChars.last, last.isWhitespace { rChars.removeLast() }
+                            var lhsEnd = rChars.count
+                            while lhsEnd > 0 && isIdentChar(rChars[lhsEnd - 1]) {
+                                lhsEnd -= 1
+                            }
+                            if lhsEnd < rChars.count {
+                                let lhs = String(rChars[lhsEnd...])
+                                let prefix = String(rChars[..<lhsEnd])
+                                let inBody = String(chars[k...closeParen])
+                                result = prefix + "NOT (" + lhs + " IN " + inBody + ")"
+                                i = closeParen + 1
+                                continue
+                            }
+                        }
+                    }
+                }
+            }
+
+            result.append(c)
+            i += 1
+        }
+        return result
+    }
+
+    private func wrapInSubqueriesWithExtraParens(_ sql: String) -> String {
+        let chars = Array(sql)
+        var result = ""
+        var quote: Character?
+        var i = 0
+
+        func isWordChar(_ c: Character) -> Bool {
+            c.isLetter || c.isNumber || c == "_"
+        }
+
+        while i < chars.count {
+            let c = chars[i]
+            if let q = quote {
+                result.append(c)
+                if c == q {
+                    if i + 1 < chars.count, chars[i + 1] == q {
+                        result.append(chars[i + 1])
+                        i += 2
+                        continue
+                    }
+                    quote = nil
+                }
+                i += 1
+                continue
+            }
+            if c == "'" || c == "\"" || c == "`" {
+                quote = c
+                result.append(c)
+                i += 1
+                continue
+            }
+
+            if (c == "I" || c == "i"),
+               i + 2 <= chars.count,
+               String(chars[i..<(i + 2)]).uppercased() == "IN",
+               (i == 0 || !isWordChar(chars[i - 1])),
+               (i + 2 == chars.count || !isWordChar(chars[i + 2])) {
+                var j = i + 2
+                while j < chars.count && chars[j].isWhitespace { j += 1 }
+                if j < chars.count, chars[j] == "(" {
+                    var k = j + 1
+                    while k < chars.count && chars[k].isWhitespace { k += 1 }
+                    let rest = String(chars[k...]).uppercased()
+                    if rest.hasPrefix("SELECT ") || rest.hasPrefix("SELECT\n") || rest.hasPrefix("WITH ") || rest.hasPrefix("WITH\n") {
+                        let scanner = TopLevelKeywordScanner(sql: sql)
+                        if let closeParen = scanner.matchingParen(fromOpenIndex: j) {
+                            let inner = String(chars[(j + 1)..<closeParen])
+                            result.append("IN ((")
+                            result.append(wrapInSubqueriesWithExtraParens(inner))
+                            result.append("))")
+                            i = closeParen + 1
+                            continue
+                        }
+                    }
+                }
+            }
+
+            result.append(c)
+            i += 1
+        }
+        return result
     }
 
     private func mapParseError(_ error: SqlParseError) -> String {
@@ -742,11 +890,26 @@ private extension SwiftSQLParserService {
 
         let alias = exprItem.alias.map(stripIdentifierQuotes)
         if let idExpr = exprItem.expression as? IdentifierExpression {
+            let upper = stripIdentifierQuotes(idExpr.name).uppercased()
+            if upper == "TRUE" {
+                return SQLSelectItemAST(kind: .constant(.bool(true)), alias: alias)
+            }
+            if upper == "FALSE" {
+                return SQLSelectItemAST(kind: .constant(.bool(false)), alias: alias)
+            }
             let (q, col) = splitQualifiedIdentifier(idExpr.name)
             if col == "*" {
                 return SQLSelectItemAST(kind: .star(tableQualifier: q), alias: alias)
             }
             return SQLSelectItemAST(kind: .column(qualifier: q, name: col), alias: alias)
+        }
+
+        if exprItem.expression is NumberLiteralExpression
+            || exprItem.expression is StringLiteralExpression
+            || exprItem.expression is NullLiteralExpression
+        {
+            let literal = try mapExpression(exprItem.expression)
+            return SQLSelectItemAST(kind: .constant(literal), alias: alias)
         }
 
         if let fnExpr = exprItem.expression as? FunctionExpression {
@@ -847,10 +1010,35 @@ private extension SwiftSQLParserService {
         case let fnExpr as FunctionExpression:
             return try mapAggregateFunction(fnExpr)
 
-        case is SubqueryExpression, is ExistsExpression:
+        case let inList as InListExpression:
+            let lhs = try mapExpression(inList.expression)
+            if inList.values.count == 1, let sub = inList.values[0] as? SubqueryExpression {
+                guard let plainSub = sub.statement as? PlainSelect else {
+                    throw TeachingMappingDegradation(
+                        status: .partial,
+                        reason: "当前教学模拟器仅支持单条 SELECT 作为 IN 子查询。"
+                    )
+                }
+                let mappedSub = try mapPlainSelect(plainSub, sql: formatPlainSelectFallback(plainSub), baseOffset: 0)
+                return .inSubquery(expr: lhs, subquery: mappedSub, negated: inList.isNegated)
+            }
+            let mappedValues = try inList.values.map { try mapExpression($0) }
+            return .inList(expr: lhs, values: mappedValues, negated: inList.isNegated)
+
+        case let exists as ExistsExpression:
+            guard let plainSub = exists.statement as? PlainSelect else {
+                throw TeachingMappingDegradation(
+                    status: .partial,
+                    reason: "当前教学模拟器仅支持单条 SELECT 作为 EXISTS 子查询。"
+                )
+            }
+            let mappedSub = try mapPlainSelect(plainSub, sql: formatPlainSelectFallback(plainSub), baseOffset: 0)
+            return .exists(subquery: mappedSub)
+
+        case is SubqueryExpression:
             throw TeachingMappingDegradation(
                 status: .partial,
-                reason: "当前教学模拟器暂不支持子查询（IN/EXISTS）动态模拟。"
+                reason: "当前教学模拟器暂不支持标量子查询动态模拟。"
             )
 
         default:
@@ -950,7 +1138,18 @@ private extension SwiftSQLParserService {
             return "\(formatExpr(lhs)) OR \(formatExpr(rhs))"
         case let .not(inner):
             return "NOT \(formatExpr(inner))"
+        case let .inList(lhs, values, negated):
+            let list = values.map { formatExpr($0) }.joined(separator: ", ")
+            return "\(formatExpr(lhs)) \(negated ? "NOT IN" : "IN") (\(list))"
+        case let .inSubquery(lhs, _, negated):
+            return "\(formatExpr(lhs)) \(negated ? "NOT IN" : "IN") (SELECT ...)"
+        case .exists:
+            return "EXISTS (SELECT ...)"
         }
+    }
+
+    func formatPlainSelectFallback(_ select: PlainSelect) -> String {
+        "SELECT * FROM \((select.from as? TableFromItem)?.name ?? "")"
     }
 
     func slice(_ sql: String, range: SQLSourceRange) -> String {

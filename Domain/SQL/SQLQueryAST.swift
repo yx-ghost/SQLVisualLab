@@ -32,6 +32,7 @@ struct SQLSelectItemAST: Equatable, Sendable {
         case star(tableQualifier: String?)
         case column(qualifier: String?, name: String)
         case aggregate(funcName: SQLAggregateFuncAST, isStar: Bool, qualifier: String?, columnName: String?)
+        case constant(SQLExprAST)
     }
 
     let kind: Kind
@@ -61,6 +62,9 @@ indirect enum SQLExprAST: Equatable, Sendable {
     case and(SQLExprAST, SQLExprAST)
     case or(SQLExprAST, SQLExprAST)
     case not(SQLExprAST)
+    case inList(expr: SQLExprAST, values: [SQLExprAST], negated: Bool)
+    case inSubquery(expr: SQLExprAST, subquery: SQLSelectQueryAST, negated: Bool)
+    case exists(subquery: SQLSelectQueryAST)
 }
 
 struct SQLWhereClauseAST: Equatable, Sendable {

@@ -220,7 +220,8 @@ private extension SQLTeachingEngine {
         ast: SelectQueryAST,
         dialect: SQLDialect,
         tables: [ImportedTable],
-        actualResult: QueryResult?
+        actualResult: QueryResult?,
+        outerBindings: [(meta: ColumnMeta, value: String?)] = []
     ) throws -> TeachingAnalysisResult {
         var relationsByID: [String: TeachingRelationSnapshot] = [:]
         var steps: [TeachingStep] = []
@@ -317,7 +318,7 @@ private extension SQLTeachingEngine {
                         sourceRowIDs: leftRow.sourceRowIDs + rightRow.sourceRowIDs
                     )
                     let probeRelation = WorkingRelation(columnMetas: combinedMetas, rows: [combinedRow])
-                    if try evalPredicate(join.condition, relation: probeRelation, row: combinedRow) == .true {
+                    if try evalPredicate(join.condition, relation: probeRelation, row: combinedRow, tables: tables, outerBindings: outerBindings) == .true {
                         matchedAny = true
                         outRowIndex += 1
                         let outRowID = "\(stepID):row_\(outRowIndex)"
@@ -410,7 +411,7 @@ private extension SQLTeachingEngine {
             var whereEvents: [TeachingEvent] = []
 
             for row in current.rows {
-                if try evalPredicate(whereClause.expr, relation: current, row: row) == .true {
+                if try evalPredicate(whereClause.expr, relation: current, row: row, tables: tables, outerBindings: outerBindings) == .true {
                     keptRows.append(row)
                 } else {
                     whereEvents.append(
@@ -664,6 +665,16 @@ private extension SQLTeachingEngine {
                 switch item.kind {
                 case .star:
                     throw TeachingAnalysisDegradation(status: .partial, reason: "分组查询暂不支持 SELECT *。")
+                case let .constant(expr):
+                    let eval = try evalConstantExpr(expr)
+                    let colType: CSVColumnType
+                    switch eval {
+                    case let .number(d, _): colType = d.rounded() == d ? .integer : .decimal
+                    case .bool: colType = .boolean
+                    case .text, .null: colType = .text
+                    }
+                    rawOutputNames.append(item.alias ?? "expr")
+                    itemTypes.append(colType)
                 case let .column(qualifier, name):
                     let idx = try current.resolveColumnIndex(qualifier: qualifier, name: name)
                     let isInGroupBy = ast.groupBy?.keys.contains(where: { key in
@@ -727,6 +738,9 @@ private extension SQLTeachingEngine {
                             rows: bucket.memberRows
                         )
                         return evalValueToString(eval)
+                    case let .constant(expr):
+                        let eval = try evalConstantExpr(expr)
+                        return evalValueToString(eval)
                     }
                 }
                 return TeachingRow(
@@ -736,7 +750,11 @@ private extension SQLTeachingEngine {
                 )
             }
         } else {
-            var projectionIndices: [Int] = []
+            enum ProjectionSource {
+                case column(Int)
+                case constant(value: String?, type: CSVColumnType)
+            }
+            var projectionSources: [ProjectionSource] = []
             var rawOutputNames: [String] = []
             for item in ast.selectItems {
                 switch item.kind {
@@ -750,19 +768,32 @@ private extension SQLTeachingEngine {
                             throw TeachingAnalysisDegradation(status: .partial, reason: "无法解析 \(qualifier).*。")
                         }
                         for idx in indices {
-                            projectionIndices.append(idx)
+                            projectionSources.append(.column(idx))
                             rawOutputNames.append(current.columnMetas[idx].name)
                         }
                     } else {
                         for idx in current.columnMetas.indices {
-                            projectionIndices.append(idx)
+                            projectionSources.append(.column(idx))
                             rawOutputNames.append(current.columnMetas[idx].name)
                         }
                     }
                 case let .column(qualifier, name):
                     let idx = try current.resolveColumnIndex(qualifier: qualifier, name: name)
-                    projectionIndices.append(idx)
+                    projectionSources.append(.column(idx))
                     rawOutputNames.append(item.alias ?? current.columnMetas[idx].name)
+                case let .constant(expr):
+                    let eval = try evalConstantExpr(expr)
+                    let colType: CSVColumnType
+                    switch eval {
+                    case let .number(d, _):
+                        colType = d.rounded() == d ? .integer : .decimal
+                    case .bool:
+                        colType = .boolean
+                    case .text, .null:
+                        colType = .text
+                    }
+                    projectionSources.append(.constant(value: evalValueToString(eval), type: colType))
+                    rawOutputNames.append(item.alias ?? "expr")
                 case .aggregate:
                     break
                 }
@@ -775,15 +806,25 @@ private extension SQLTeachingEngine {
                 seenNameCounts[baseName] = count + 1
                 return count == 0 ? baseName : "\(baseName)_\(count)"
             }
-            projectedMetas = projectionIndices.enumerated().map { offset, idx in
-                let orig = current.columnMetas[idx]
-                return ColumnMeta(tableName: orig.tableName, alias: orig.alias, name: finalColumnNames[offset], type: orig.type)
+            projectedMetas = projectionSources.enumerated().map { offset, source in
+                switch source {
+                case let .column(idx):
+                    let orig = current.columnMetas[idx]
+                    return ColumnMeta(tableName: orig.tableName, alias: orig.alias, name: finalColumnNames[offset], type: orig.type)
+                case let .constant(_, type):
+                    return ColumnMeta(tableName: "__select", alias: nil, name: finalColumnNames[offset], type: type)
+                }
             }
 
             projectedRows = current.rows.map { row in
                 TeachingRow(
                     id: row.id,
-                    values: projectionIndices.map { row.values[$0] },
+                    values: projectionSources.map { source in
+                        switch source {
+                        case let .column(idx): return row.values[idx]
+                        case let .constant(value, _): return value
+                        }
+                    },
                     sourceRowIDs: row.sourceRowIDs
                 )
             }
@@ -1055,11 +1096,34 @@ private extension SQLTeachingEngine {
         }
     }
 
-    func evalExpr(_ expr: ExprAST, relation: WorkingRelation, row: TeachingRow) throws -> EvalValue {
+    func evalConstantExpr(_ expr: ExprAST) throws -> EvalValue {
+        switch expr {
+        case let .number(num, raw): return .number(num, raw: raw)
+        case let .string(str): return .text(str)
+        case let .bool(flag): return .bool(flag)
+        case .null: return .null
+        default:
+            throw TeachingAnalysisDegradation(status: .partial, reason: "不支持的常量投影表达式。")
+        }
+    }
+
+    func evalExpr(
+        _ expr: ExprAST,
+        relation: WorkingRelation,
+        row: TeachingRow,
+        outerBindings: [(meta: ColumnMeta, value: String?)] = []
+    ) throws -> EvalValue {
         switch expr {
         case let .column(qualifier, name):
-            let idx = try relation.resolveColumnIndex(qualifier: qualifier, name: name)
-            return toEvalValue(row.values[idx], type: relation.columnMetas[idx].type)
+            if let idx = try? relation.resolveColumnIndex(qualifier: qualifier, name: name) {
+                return toEvalValue(row.values[idx], type: relation.columnMetas[idx].type)
+            }
+            if let outer = resolveOuterBinding(qualifier: qualifier, name: name, in: outerBindings) {
+                return toEvalValue(outer.value, type: outer.meta.type)
+            }
+            // Trigger standard resolution error for diagnostics
+            _ = try relation.resolveColumnIndex(qualifier: qualifier, name: name)
+            return .null
         case let .number(num, raw):
             return .number(num, raw: raw)
         case let .string(str):
@@ -1073,37 +1137,92 @@ private extension SQLTeachingEngine {
         }
     }
 
-    func evalPredicate(_ expr: ExprAST, relation: WorkingRelation, row: TeachingRow) throws -> TriBool {
+    func resolveOuterBinding(
+        qualifier: String?,
+        name: String,
+        in bindings: [(meta: ColumnMeta, value: String?)]
+    ) -> (meta: ColumnMeta, value: String?)? {
+        let matches = bindings.filter { entry in
+            guard entry.meta.name.caseInsensitiveCompare(name) == .orderedSame else { return false }
+            if let qualifier {
+                return entry.meta.tableName.caseInsensitiveCompare(qualifier) == .orderedSame ||
+                    entry.meta.alias?.caseInsensitiveCompare(qualifier) == .orderedSame
+            }
+            return true
+        }
+        return matches.count == 1 ? matches[0] : matches.last
+    }
+
+    func evalPredicate(
+        _ expr: ExprAST,
+        relation: WorkingRelation,
+        row: TeachingRow,
+        tables: [ImportedTable] = [],
+        outerBindings: [(meta: ColumnMeta, value: String?)] = []
+    ) throws -> TriBool {
         switch expr {
         case let .and(lhs, rhs):
-            let l = try evalPredicate(lhs, relation: relation, row: row)
+            let l = try evalPredicate(lhs, relation: relation, row: row, tables: tables, outerBindings: outerBindings)
             if l == .false { return .false }
-            let r = try evalPredicate(rhs, relation: relation, row: row)
+            let r = try evalPredicate(rhs, relation: relation, row: row, tables: tables, outerBindings: outerBindings)
             if r == .false { return .false }
             return (l == .true && r == .true) ? .true : .unknown
         case let .or(lhs, rhs):
-            let l = try evalPredicate(lhs, relation: relation, row: row)
+            let l = try evalPredicate(lhs, relation: relation, row: row, tables: tables, outerBindings: outerBindings)
             if l == .true { return .true }
-            let r = try evalPredicate(rhs, relation: relation, row: row)
+            let r = try evalPredicate(rhs, relation: relation, row: row, tables: tables, outerBindings: outerBindings)
             if r == .true { return .true }
             return (l == .false && r == .false) ? .false : .unknown
         case let .not(inner):
-            switch try evalPredicate(inner, relation: relation, row: row) {
+            switch try evalPredicate(inner, relation: relation, row: row, tables: tables, outerBindings: outerBindings) {
             case .true: return .false
             case .false: return .true
             case .unknown: return .unknown
             }
         case let .isNull(inner, negated):
-            let val = try evalExpr(inner, relation: relation, row: row)
+            let val = try evalExpr(inner, relation: relation, row: row, outerBindings: outerBindings)
             let isNull: Bool
             if case .null = val { isNull = true } else { isNull = false }
             return (negated ? !isNull : isNull) ? .true : .false
         case let .comparison(lhs, op, rhs):
-            let l = try evalExpr(lhs, relation: relation, row: row)
-            let r = try evalExpr(rhs, relation: relation, row: row)
+            let l = try evalExpr(lhs, relation: relation, row: row, outerBindings: outerBindings)
+            let r = try evalExpr(rhs, relation: relation, row: row, outerBindings: outerBindings)
             return compareValues(l, op: op, r)
+        case let .inList(lhsExpr, values, negated):
+            let l = try evalExpr(lhsExpr, relation: relation, row: row, outerBindings: outerBindings)
+            let rhsValues = try values.map { try evalExpr($0, relation: relation, row: row, outerBindings: outerBindings) }
+            return evaluateInValues(l, against: rhsValues, negated: negated)
+        case let .inSubquery(lhsExpr, subquery, negated):
+            let l = try evalExpr(lhsExpr, relation: relation, row: row, outerBindings: outerBindings)
+            let currentBindings = outerBindings + zip(relation.columnMetas, row.values).map { ($0, $1) }
+            let subResult = try simulate(
+                ast: subquery,
+                dialect: .auto,
+                tables: tables,
+                actualResult: nil,
+                outerBindings: currentBindings
+            )
+            guard let subSnap = subResult.relationsByID["result"], subSnap.columns.count == 1 else {
+                throw TeachingAnalysisDegradation(status: .partial, reason: "IN 子查询必须返回单列结果。")
+            }
+            let inferredType = inferType(from: subSnap.rows.compactMap { $0.values.first ?? nil })
+            let subValues = subSnap.rows.map { toEvalValue($0.values.first ?? nil, type: inferredType) }
+            return evaluateInValues(l, against: subValues, negated: negated)
+        case let .exists(subquery):
+            let currentBindings = outerBindings + zip(relation.columnMetas, row.values).map { ($0, $1) }
+            let subResult = try simulate(
+                ast: subquery,
+                dialect: .auto,
+                tables: tables,
+                actualResult: nil,
+                outerBindings: currentBindings
+            )
+            guard let subSnap = subResult.relationsByID["result"] else {
+                throw TeachingAnalysisDegradation(status: .partial, reason: "EXISTS 子查询模拟失败。")
+            }
+            return subSnap.rows.isEmpty ? .false : .true
         case .column, .bool:
-            let val = try evalExpr(expr, relation: relation, row: row)
+            let val = try evalExpr(expr, relation: relation, row: row, outerBindings: outerBindings)
             switch val {
             case .null: return .unknown
             case let .bool(b): return b ? .true : .false
@@ -1113,6 +1232,29 @@ private extension SQLTeachingEngine {
         default:
             return .unknown
         }
+    }
+
+    func evaluateInValues(_ lhs: EvalValue, against rhsValues: [EvalValue], negated: Bool) -> TriBool {
+        if rhsValues.isEmpty {
+            return negated ? .true : .false
+        }
+        if case .null = lhs {
+            return .unknown
+        }
+        var hasNull = false
+        for rhs in rhsValues {
+            if case .null = rhs {
+                hasNull = true
+                continue
+            }
+            if compareValues(lhs, op: "=", rhs) == .true {
+                return negated ? .false : .true
+            }
+        }
+        if hasNull {
+            return .unknown
+        }
+        return negated ? .true : .false
     }
 
     func compareValues(_ lhs: EvalValue, op: String, _ rhs: EvalValue) -> TriBool {

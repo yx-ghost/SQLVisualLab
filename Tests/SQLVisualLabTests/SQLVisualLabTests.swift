@@ -1082,4 +1082,93 @@ final class SQLVisualLabTests: XCTestCase {
             }
         }
     }
+
+    // MARK: - Subquery Simulation Tests (IN / NOT IN / EXISTS / NOT EXISTS)
+
+    func testTeachingEngineInListAndNotInListMatchDuckDB() throws {
+        let tables = makeTeachingFixtureTables()
+        let duck = try DuckDBEngine()
+        for table in tables { try duck.load(table: table) }
+
+        let sql = """
+        SELECT id, name
+        FROM employees
+        WHERE dept_id IN (10, 20) AND id NOT IN (2)
+        ORDER BY id;
+        """
+        let actual = try duck.query(sql)
+        let analysis = SQLTeachingEngine().analyze(sql: sql, dialect: .postgresql, tables: tables, actualResult: actual)
+
+        XCTAssertEqual(analysis.plan.analysisStatus, .fullySupported)
+        XCTAssertEqual(analysis.verificationStatus, .verifiedConsistent)
+        XCTAssertEqual(analysis.simulatedResult?.rows, [["1", "张三"], ["3", "王五"]])
+    }
+
+    func testTeachingEngineInSubqueryAndNotInWithNullMatchDuckDB() throws {
+        let tables = makeTeachingFixtureTables()
+        let duck = try DuckDBEngine()
+        for table in tables { try duck.load(table: table) }
+
+        let inSQL = """
+        SELECT name
+        FROM employees
+        WHERE dept_id IN (SELECT id FROM departments)
+        ORDER BY id;
+        """
+        let inActual = try duck.query(inSQL)
+        let inAnalysis = SQLTeachingEngine().analyze(sql: inSQL, dialect: .mysql, tables: tables, actualResult: inActual)
+
+        XCTAssertEqual(inAnalysis.plan.analysisStatus, .fullySupported)
+        XCTAssertEqual(inAnalysis.verificationStatus, .verifiedConsistent)
+        XCTAssertEqual(inAnalysis.simulatedResult?.rows, [["张三"], ["李四"], ["王五"]])
+
+        // Classic SQL NULL trap: employees.dept_id contains NULL (钱七), so NOT IN returns 0 rows
+        let notInNullSQL = """
+        SELECT name
+        FROM departments
+        WHERE id NOT IN (SELECT dept_id FROM employees);
+        """
+        let notInActual = try duck.query(notInNullSQL)
+        let notInAnalysis = SQLTeachingEngine().analyze(sql: notInNullSQL, dialect: .postgresql, tables: tables, actualResult: notInActual)
+
+        XCTAssertEqual(notInAnalysis.plan.analysisStatus, .fullySupported)
+        XCTAssertEqual(notInAnalysis.verificationStatus, .verifiedConsistent)
+        XCTAssertEqual(notInAnalysis.simulatedResult?.rows, [])
+    }
+
+    func testTeachingEngineCorrelatedExistsAndNotExistsMatchDuckDB() throws {
+        let tables = makeTeachingFixtureTables()
+        let duck = try DuckDBEngine()
+        for table in tables { try duck.load(table: table) }
+
+        let existsSQL = """
+        SELECT d.name
+        FROM departments d
+        WHERE EXISTS (
+            SELECT 1 FROM employees e WHERE e.dept_id = d.id
+        )
+        ORDER BY d.id;
+        """
+        let existsActual = try duck.query(existsSQL)
+        let existsAnalysis = SQLTeachingEngine().analyze(sql: existsSQL, dialect: .postgresql, tables: tables, actualResult: existsActual)
+
+        XCTAssertEqual(existsAnalysis.plan.analysisStatus, .fullySupported)
+        XCTAssertEqual(existsAnalysis.verificationStatus, .verifiedConsistent)
+        XCTAssertEqual(existsAnalysis.simulatedResult?.rows, [["技术部"], ["产品部"]])
+
+        let notExistsSQL = """
+        SELECT d.name
+        FROM departments d
+        WHERE NOT EXISTS (
+            SELECT 1 FROM employees e WHERE e.dept_id = d.id
+        )
+        ORDER BY d.id;
+        """
+        let notExistsActual = try duck.query(notExistsSQL)
+        let notExistsAnalysis = SQLTeachingEngine().analyze(sql: notExistsSQL, dialect: .mysql, tables: tables, actualResult: notExistsActual)
+
+        XCTAssertEqual(notExistsAnalysis.plan.analysisStatus, .fullySupported)
+        XCTAssertEqual(notExistsAnalysis.verificationStatus, .verifiedConsistent)
+        XCTAssertEqual(notExistsAnalysis.simulatedResult?.rows, [["财务部"]])
+    }
 }
