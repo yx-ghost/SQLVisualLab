@@ -77,19 +77,19 @@ Or open `SQLVisualLab.xcodeproj` in Xcode and press `⌘R` to run / `⌘U` to te
 ```text
 SQLVisualLab
 ├── App             # App entry point & Info.plist
-├── Presentation    # SwiftUI views (RootView, TeachingPlayerCard, AIAssistantSheet)
-├── Application     # ViewModels (CSVImport, Query, Relationship, TeachingPlayer, AIAssistant)
-├── Domain          # Pure models & protocols (Project, Schema, SQLParserService, TeachingEngine, AIService)
-├── Infrastructure  # Adapters (DuckDBEngine, CSV/DDL/SQL Importers, ProjectRepository, KeychainStore, AI client)
-└── Tests           # XCTest suite (39+ unit & integration tests)
+├── Presentation    # SwiftUI views (RootView, TeachingPlayerCard, AIAssistantSheet, SQLComparisonSheet)
+├── Application     # ViewModels (CSVImport, Query, Relationship, TeachingPlayer, AIAssistant, SQLComparison)
+├── Domain          # Pure models & protocols (Project, Schema, SQLParserService, SQLQueryAST, TeachingEngine, AIService)
+├── Infrastructure  # Adapters (DuckDBEngine, SwiftSQLParserService, CSV/DDL/SQL Importers, ProjectRepository, KeychainStore, AI client)
+└── Tests           # XCTest suite (48 unit & integration tests)
 ```
 
 ---
 
 ## Roadmap
 
-- **v0.2.0 (Current)**: Local DuckDB execution, CSV/DDL import, deterministic teaching simulator (`JOIN`/`WHERE`/`GROUP BY`/`HAVING`/`CTE`/`DISTINCT`), step player, query history, and multi-provider AI assistant.
-- **v0.3.0**: Formal Swift SQL AST parser integration, `IN`/`EXISTS` subquery simulation, side-by-side SQL comparison mode, and interactive row-lineage highlighting.
+- **v0.2.0**: Local DuckDB execution, CSV/DDL import, deterministic teaching simulator (`JOIN`/`WHERE`/`GROUP BY`/`HAVING`/`CTE`/`DISTINCT`), step player, query history, and multi-provider AI assistant.
+- **v0.3.0 (Current)**: Formal Swift SQL AST parser (`SwiftSqlParser`) integration & AST-driven teaching engine, `IN`/`NOT IN` & correlated `EXISTS`/`NOT EXISTS` subquery simulation, side-by-side SQL comparison mode, and interactive row-lineage highlighting.
 - **v0.4.0**: SQL editor syntax highlighting & autocomplete, `.xlsx` import, and learning notes export.
 - **v1.0.0**: Interactive SQL practice exercises, Developer ID signing & notarization, and Universal binary distribution.
 

@@ -29,8 +29,9 @@
   - 只读安全校验（`SQLParserService`）+ 内存 **DuckDB** 引擎执行
   - **查询历史记录**菜单，支持快速回填与清空
 - **确定性教学引擎与步进播放器**
-  - 支持 `CTE (WITH)`、`FROM`、`INNER JOIN`、`LEFT JOIN`、`WHERE`、`GROUP BY`、聚合函数（`COUNT` / `SUM` / `AVG` / `MIN` / `MAX`）、`HAVING`、`SELECT`、`DISTINCT`、`ORDER BY`（含隐藏排序键教学说明）、`LIMIT` 与 `RESULT` 的逐步模拟
-  - 支持播放 / 暂停 / 上一步 / 下一步 / 重置、SQL 片段高亮与输入输出行级高亮（匹配行、NULL 扩展行、过滤行）
+  - 基于正式 Swift SQL AST Parser（`SwiftSqlParser`）映射领域查询 AST，驱动 `CTE (WITH)`、`FROM`、`INNER JOIN`、`LEFT JOIN`、`WHERE`（含 `IN`/`NOT IN` 与关联 `EXISTS`/`NOT EXISTS` 子查询）、`GROUP BY`、聚合函数（`COUNT` / `SUM` / `AVG` / `MIN` / `MAX`）、`HAVING`、`SELECT`、`DISTINCT`、`ORDER BY`（含隐藏排序键教学说明）、`LIMIT` 与 `RESULT` 的逐步模拟
+  - 支持播放 / 暂停 / 上一步 / 下一步 / 重置、SQL 片段高亮、输入输出行级高亮与**结果行血缘反查高亮**
+  - 支持**SQL 对比模式**（并排对比 `INNER JOIN vs LEFT JOIN`、`WHERE vs HAVING` 或自定义 SQL 的结果行差异与步骤变化）
   - 自动执行 DuckDB 结果一致性校验
 - **AI 助手（支持多协议与自定义端点）**
   - 兼容 **OpenAI (Responses API)**、**DeepSeek (Chat Completions)**、**Anthropic (Messages API)** 及**自定义端点**（如 Ollama、vLLM、中转服务等）
@@ -77,19 +78,19 @@ xcodebuild test \
 ```text
 SQLVisualLab
 ├── App             # 应用入口与 Info.plist
-├── Presentation    # SwiftUI 界面层（RootView、TeachingPlayerCard、AIAssistantSheet）
-├── Application     # 视图模型与业务编排（CSVImport、Query、Relationship、TeachingPlayer、AIAssistant）
-├── Domain          # 纯领域模型与协议（Project、Schema、SQLParserService、TeachingEngine、AIService）
-├── Infrastructure  # 基础设施适配器（DuckDBEngine、CSV/DDL/SQL 导入器、ProjectRepository、KeychainStore、AI 客户端）
-└── Tests           # XCTest 自动化测试集（39 项单元测试与集成测试）
+├── Presentation    # SwiftUI 界面层（RootView、TeachingPlayerCard、AIAssistantSheet、SQLComparisonSheet）
+├── Application     # 视图模型与业务编排（CSVImport、Query、Relationship、TeachingPlayer、AIAssistant、SQLComparison）
+├── Domain          # 纯领域模型与协议（Project、Schema、SQLParserService、SQLQueryAST、TeachingEngine、AIService）
+├── Infrastructure  # 基础设施适配器（DuckDBEngine、SwiftSQLParserService、CSV/DDL/SQL 导入器、ProjectRepository、KeychainStore、AI 客户端）
+└── Tests           # XCTest 自动化测试集（48 项单元测试与集成测试）
 ```
 
 ---
 
 ## 迭代规划
 
-- **v0.2.0（当前版本）**：本地 DuckDB 执行、CSV/DDL 导入、确定性教学模拟器（`JOIN`/`WHERE`/`GROUP BY`/`HAVING`/`CTE`/`DISTINCT`）、步进播放器、查询历史与多协议 AI 助手。
-- **v0.3.0**：接入正式 Swift SQL AST Parser、支持 `IN`/`EXISTS` 子查询模拟、SQL 对比模式（如 `INNER JOIN` vs `LEFT JOIN`）、结果行血缘反查高亮。
+- **v0.2.0**：本地 DuckDB 执行、CSV/DDL 导入、确定性教学模拟器（`JOIN`/`WHERE`/`GROUP BY`/`HAVING`/`CTE`/`DISTINCT`）、步进播放器、查询历史与多协议 AI 助手。
+- **v0.3.0（当前版本）**：接入正式 Swift SQL AST Parser（`SwiftSqlParser`）并实现 AST 驱动教学引擎、支持 `IN`/`NOT IN` 与关联 `EXISTS`/`NOT EXISTS` 子查询模拟、SQL 对比模式（`INNER JOIN vs LEFT JOIN`、`WHERE vs HAVING`）、结果行血缘反查高亮。
 - **v0.4.0**：SQL 编辑器语法高亮与表/字段自动补全、`.xlsx` 导入、学习笔记导出。
 - **v1.0.0**：交互式 SQL 练习题库、Developer ID 签名公证与 Universal 二进制分发。
 
