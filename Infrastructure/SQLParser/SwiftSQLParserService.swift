@@ -54,12 +54,19 @@ struct SwiftSQLParserService: SQLParserService {
         do {
             let kind = try validateAndCollect(statement: statement, collector: &collector)
             let normalized = normalizedSQL(from: trimmed)
+            let isRecursiveWith = hasLeadingWithRecursive(cleanForAST: scan.strippedSQL)
+            let queryAST = buildQueryAST(
+                from: statement,
+                normalizedSQL: normalized,
+                isRecursiveWith: isRecursiveWith
+            )
             return SQLParseResult(
                 status: .supported,
                 dialect: dialect,
                 statementKind: kind,
                 normalizedSQL: normalized,
-                astSummary: collector.build()
+                astSummary: collector.build(),
+                queryAST: queryAST
             )
         } catch let error as ASTValidationError {
             return unsupported(error.message, dialect: dialect, kind: error.kind)
@@ -93,6 +100,15 @@ struct SwiftSQLParserService: SQLParserService {
         }
         let range = NSRange(sql.startIndex..., in: sql)
         return regex.stringByReplacingMatches(in: sql, options: [], range: range, withTemplate: "WITH")
+    }
+
+    private func hasLeadingWithRecursive(cleanForAST sql: String) -> Bool {
+        let pattern = #"^\s*WITH\s+RECURSIVE\b"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
+            return false
+        }
+        let range = NSRange(sql.startIndex..., in: sql)
+        return regex.firstMatch(in: sql, options: [], range: range) != nil
     }
 
     private func mapParseError(_ error: SqlParseError) -> String {
@@ -452,5 +468,752 @@ private extension SwiftSQLParserService {
         default:
             break
         }
+    }
+}
+
+// MARK: - Domain SQLQueryAST Mapping
+
+private extension SwiftSQLParserService {
+    struct TeachingMappingDegradation: Error {
+        let status: TeachingAnalysisStatus
+        let reason: String
+    }
+
+    func buildQueryAST(
+        from statement: any Statement,
+        normalizedSQL: String,
+        isRecursiveWith: Bool
+    ) -> SQLQueryAST {
+        do {
+            switch statement {
+            case let plain as PlainSelect:
+                let selectAST = try mapPlainSelect(plain, sql: normalizedSQL, baseOffset: 0)
+                return .select(selectAST)
+
+            case let withSelect as WithSelect:
+                if isRecursiveWith {
+                    return .unsupportedForTeaching(
+                        status: .partial,
+                        reason: "当前教学模拟器暂不支持递归 CTE（WITH RECURSIVE），仅执行真实查询。"
+                    )
+                }
+                let cteRanges = locateCTERanges(in: normalizedSQL, count: withSelect.expressions.count)
+                var ctes: [SQLCTEDefinitionAST] = []
+                for (index, cte) in withSelect.expressions.enumerated() {
+                    guard let ctePlain = cte.statement as? PlainSelect else {
+                        return .unsupportedForTeaching(
+                            status: .partial,
+                            reason: "CTE \(cte.name) 包含当前教学模拟器暂不支持的查询结构。"
+                        )
+                    }
+                    let fallbackRange = SQLSourceRange(start: 0, end: normalizedSQL.count)
+                    let cteRange = index < cteRanges.count ? cteRanges[index] : fallbackRange
+                    let cteSlice = slice(normalizedSQL, range: cteRange)
+                    let cteSelect = try mapPlainSelect(ctePlain, sql: cteSlice, baseOffset: cteRange.start)
+                    ctes.append(SQLCTEDefinitionAST(name: cte.name, query: cteSelect, range: cteRange))
+                }
+                guard let mainPlain = withSelect.body as? PlainSelect else {
+                    return .unsupportedForTeaching(
+                        status: .unsupported,
+                        reason: "WITH 主查询包含当前教学模拟器暂不支持的语法结构（如集合运算）。"
+                    )
+                }
+                let mainStart = cteRanges.last?.end ?? 0
+                let mainRange = SQLSourceRange(start: mainStart, end: normalizedSQL.count)
+                let mainSlice = slice(normalizedSQL, range: mainRange)
+                let mainQuery = try mapPlainSelect(mainPlain, sql: mainSlice, baseOffset: mainStart)
+                return .with(SQLWithQueryAST(isRecursive: false, ctes: ctes, mainQuery: mainQuery))
+
+            case is SetOperationSelect:
+                return .unsupportedForTeaching(
+                    status: .partial,
+                    reason: "当前教学模拟器暂不支持 UNION 等集合运算的动态步骤。"
+                )
+
+            default:
+                return .unsupportedForTeaching(
+                    status: .unsupported,
+                    reason: "当前 SQL 结构暂不支持动态教学模拟。"
+                )
+            }
+        } catch let error as TeachingMappingDegradation {
+            return .unsupportedForTeaching(status: error.status, reason: error.reason)
+        } catch {
+            return .unsupportedForTeaching(
+                status: .partial,
+                reason: "当前 SQL 结构暂不支持动态教学模拟：\(error.localizedDescription)"
+            )
+        }
+    }
+
+    func mapPlainSelect(
+        _ select: PlainSelect,
+        sql: String,
+        baseOffset: Int
+    ) throws -> SQLSelectQueryAST {
+        guard select.distinctOnExpressions.isEmpty else {
+            throw TeachingMappingDegradation(status: .partial, reason: "当前教学模拟器暂不支持 DISTINCT ON。")
+        }
+        guard select.qualifyExpression == nil else {
+            throw TeachingMappingDegradation(status: .partial, reason: "当前教学模拟器暂不支持 QUALIFY 子句。")
+        }
+        guard select.offset == nil && select.offsetExpression == nil else {
+            throw TeachingMappingDegradation(status: .partial, reason: "当前教学模拟器暂不支持 OFFSET 分页偏移。")
+        }
+
+        let locator = SQLClauseLocator(sql: sql, baseOffset: baseOffset)
+
+        let mappedSelectItems = try select.selectItems.map { try mapSelectItem($0) }
+        guard let tableFrom = select.from as? TableFromItem else {
+            throw TeachingMappingDegradation(
+                status: .partial,
+                reason: "当前教学模拟器暂不支持 FROM 子查询或派生表。"
+            )
+        }
+
+        let fromRange = locator.fromRange()
+        let fromTable = SQLTableRefAST(
+            name: stripIdentifierQuotes(tableFrom.name),
+            alias: tableFrom.alias.map(stripIdentifierQuotes),
+            range: fromRange
+        )
+
+        var mappedJoins: [SQLJoinClauseAST] = []
+        let joinRanges = locator.joinRanges(count: select.joins.count)
+        for (index, join) in select.joins.enumerated() {
+            let joinType: SQLJoinTypeAST
+            switch join.type {
+            case .inner:
+                joinType = .inner
+            case .left:
+                joinType = .left
+            default:
+                throw TeachingMappingDegradation(
+                    status: .partial,
+                    reason: "当前教学模拟器仅支持 INNER JOIN 与 LEFT JOIN。"
+                )
+            }
+            guard !join.isNatural, join.usingColumns.isEmpty else {
+                throw TeachingMappingDegradation(
+                    status: .partial,
+                    reason: "当前教学模拟器暂不支持 NATURAL JOIN 或 USING 子句。"
+                )
+            }
+            guard let joinTableItem = join.fromItem as? TableFromItem else {
+                throw TeachingMappingDegradation(
+                    status: .partial,
+                    reason: "当前教学模拟器暂不支持 JOIN 子查询。"
+                )
+            }
+            guard let onExpr = join.onExpression else {
+                throw TeachingMappingDegradation(
+                    status: .partial,
+                    reason: "JOIN 缺少 ON 条件。"
+                )
+            }
+            let mappedCond = try mapExpression(onExpr)
+            let range = index < joinRanges.count ? joinRanges[index] : fromRange
+            let condText = locator.conditionText(inJoinRange: range) ?? formatExpr(mappedCond)
+            let joinTable = SQLTableRefAST(
+                name: stripIdentifierQuotes(joinTableItem.name),
+                alias: joinTableItem.alias.map(stripIdentifierQuotes),
+                range: range
+            )
+            mappedJoins.append(
+                SQLJoinClauseAST(
+                    type: joinType,
+                    table: joinTable,
+                    condition: mappedCond,
+                    conditionText: condText,
+                    range: range
+                )
+            )
+        }
+
+        var whereClause: SQLWhereClauseAST?
+        if let whereExpr = select.whereExpression {
+            let mapped = try mapExpression(whereExpr)
+            let range = locator.clauseRange(keyword: "WHERE")
+            let text = locator.clauseBodyText(keyword: "WHERE") ?? formatExpr(mapped)
+            whereClause = SQLWhereClauseAST(expr: mapped, text: text, range: range)
+        }
+
+        var groupByClause: SQLGroupByClauseAST?
+        if !select.groupByExpressions.isEmpty {
+            let keys = try select.groupByExpressions.map { expr -> SQLGroupKeyAST in
+                guard let idExpr = expr as? IdentifierExpression else {
+                    throw TeachingMappingDegradation(
+                        status: .partial,
+                        reason: "当前教学模拟器仅支持按字段名进行 GROUP BY。"
+                    )
+                }
+                let (q, col) = splitQualifiedIdentifier(idExpr.name)
+                return SQLGroupKeyAST(qualifier: q, name: col)
+            }
+            let range = locator.clauseRange(keyword: "GROUP")
+            let text = locator.clauseBodyText(keyword: "GROUP") ?? keys.map { key in
+                key.qualifier.map { "\($0).\(key.name)" } ?? key.name
+            }.joined(separator: ", ")
+            groupByClause = SQLGroupByClauseAST(keys: keys, text: text, range: range)
+        }
+
+        var havingClause: SQLHavingClauseAST?
+        if let havingExpr = select.havingExpression {
+            let mapped = try mapExpression(havingExpr)
+            let range = locator.clauseRange(keyword: "HAVING")
+            let text = locator.clauseBodyText(keyword: "HAVING") ?? formatExpr(mapped)
+            havingClause = SQLHavingClauseAST(expr: mapped, text: text, range: range)
+        }
+
+        var orderByClause: SQLOrderByClauseAST?
+        if !select.orderBy.isEmpty {
+            let items = try select.orderBy.map { elem -> SQLOrderItemAST in
+                guard let idExpr = elem.expression as? IdentifierExpression else {
+                    throw TeachingMappingDegradation(
+                        status: .partial,
+                        reason: "当前教学模拟器仅支持按字段名或别名进行 ORDER BY。"
+                    )
+                }
+                let (q, col) = splitQualifiedIdentifier(idExpr.name)
+                return SQLOrderItemAST(
+                    qualifier: q,
+                    name: col,
+                    ascending: elem.direction != .descending
+                )
+            }
+            let range = locator.clauseRange(keyword: "ORDER")
+            let text = locator.clauseBodyText(keyword: "ORDER") ?? items.map { item in
+                let name = item.qualifier.map { "\($0).\(item.name)" } ?? item.name
+                return item.ascending ? name : "\(name) DESC"
+            }.joined(separator: ", ")
+            orderByClause = SQLOrderByClauseAST(items: items, text: text, range: range)
+        }
+
+        var limitClause: SQLLimitClauseAST?
+        if let limitValue = select.limit {
+            limitClause = SQLLimitClauseAST(
+                count: limitValue,
+                range: locator.clauseRange(keyword: "LIMIT")
+            )
+        } else if let topValue = select.top {
+            limitClause = SQLLimitClauseAST(
+                count: topValue,
+                range: locator.selectRange()
+            )
+        } else if select.limitExpression != nil {
+            throw TeachingMappingDegradation(
+                status: .partial,
+                reason: "当前教学模拟器仅支持整数常量 LIMIT。"
+            )
+        }
+
+        return SQLSelectQueryAST(
+            isDistinct: select.isDistinct,
+            selectItems: mappedSelectItems,
+            selectRange: locator.selectRange(),
+            fromTable: fromTable,
+            fromRange: fromRange,
+            joins: mappedJoins,
+            whereClause: whereClause,
+            groupBy: groupByClause,
+            havingClause: havingClause,
+            orderBy: orderByClause,
+            limit: limitClause
+        )
+    }
+
+    func mapSelectItem(_ item: any SelectItem) throws -> SQLSelectItemAST {
+        if let all = item as? AllColumnsSelectItem {
+            guard all.exceptColumns.isEmpty, all.replacements.isEmpty else {
+                throw TeachingMappingDegradation(
+                    status: .partial,
+                    reason: "当前教学模拟器暂不支持 SELECT * EXCEPT / REPLACE。"
+                )
+            }
+            return SQLSelectItemAST(kind: .star(tableQualifier: nil), alias: nil)
+        }
+
+        guard let exprItem = item as? ExpressionSelectItem else {
+            throw TeachingMappingDegradation(
+                status: .partial,
+                reason: "当前教学模拟器暂不支持该 SELECT 投影项。"
+            )
+        }
+
+        let alias = exprItem.alias.map(stripIdentifierQuotes)
+        if let idExpr = exprItem.expression as? IdentifierExpression {
+            let (q, col) = splitQualifiedIdentifier(idExpr.name)
+            if col == "*" {
+                return SQLSelectItemAST(kind: .star(tableQualifier: q), alias: alias)
+            }
+            return SQLSelectItemAST(kind: .column(qualifier: q, name: col), alias: alias)
+        }
+
+        if let fnExpr = exprItem.expression as? FunctionExpression {
+            let agg = try mapAggregateFunction(fnExpr)
+            if case let .aggregate(fnName, isStar, qualifier, colName) = agg {
+                return SQLSelectItemAST(
+                    kind: .aggregate(funcName: fnName, isStar: isStar, qualifier: qualifier, columnName: colName),
+                    alias: alias
+                )
+            }
+        }
+
+        throw TeachingMappingDegradation(
+            status: .partial,
+            reason: "当前教学模拟器暂不支持 SELECT 中的复杂表达式投影。"
+        )
+    }
+
+    func mapExpression(_ expr: any SwiftSqlParser.Expression) throws -> SQLExprAST {
+        switch expr {
+        case let idExpr as IdentifierExpression:
+            let raw = stripIdentifierQuotes(idExpr.name)
+            let upper = raw.uppercased()
+            if upper == "TRUE" { return .bool(true) }
+            if upper == "FALSE" { return .bool(false) }
+            let (q, col) = splitQualifiedIdentifier(idExpr.name)
+            return .column(qualifier: q, name: col)
+
+        case let strExpr as StringLiteralExpression:
+            return .string(strExpr.value)
+
+        case let numExpr as NumberLiteralExpression:
+            let raw: String
+            if numExpr.value.rounded() == numExpr.value,
+               abs(numExpr.value) < Double(Int64.max) {
+                raw = String(Int64(numExpr.value))
+            } else {
+                raw = String(numExpr.value)
+            }
+            return .number(numExpr.value, raw: raw)
+
+        case is NullLiteralExpression:
+            return .null
+
+        case let isNull as IsNullExpression:
+            return .isNull(try mapExpression(isNull.expression), negated: isNull.isNegated)
+
+        case let unary as UnaryExpression:
+            switch unary.operator {
+            case .not:
+                return .not(try mapExpression(unary.expression))
+            case .minus:
+                if let num = unary.expression as? NumberLiteralExpression {
+                    let negated = -num.value
+                    let raw = negated.rounded() == negated && abs(negated) < Double(Int64.max)
+                        ? String(Int64(negated))
+                        : String(negated)
+                    return .number(negated, raw: raw)
+                }
+                throw TeachingMappingDegradation(status: .partial, reason: "当前教学模拟器暂不支持复杂一元负号表达式。")
+            case .plus:
+                if let num = unary.expression as? NumberLiteralExpression {
+                    let raw = num.value.rounded() == num.value && abs(num.value) < Double(Int64.max)
+                        ? String(Int64(num.value))
+                        : String(num.value)
+                    return .number(num.value, raw: raw)
+                }
+                throw TeachingMappingDegradation(status: .partial, reason: "当前教学模拟器暂不支持复杂一元正号表达式。")
+            }
+
+        case let binary as BinaryExpression:
+            let lhs = try mapExpression(binary.left)
+            let rhs = try mapExpression(binary.right)
+            switch binary.operator {
+            case .and:
+                return .and(lhs, rhs)
+            case .or:
+                return .or(lhs, rhs)
+            case .equals:
+                return .comparison(lhs: lhs, op: "=", rhs: rhs)
+            case .notEquals:
+                return .comparison(lhs: lhs, op: "!=", rhs: rhs)
+            case .lessThan:
+                return .comparison(lhs: lhs, op: "<", rhs: rhs)
+            case .lessThanOrEquals:
+                return .comparison(lhs: lhs, op: "<=", rhs: rhs)
+            case .greaterThan:
+                return .comparison(lhs: lhs, op: ">", rhs: rhs)
+            case .greaterThanOrEquals:
+                return .comparison(lhs: lhs, op: ">=", rhs: rhs)
+            default:
+                throw TeachingMappingDegradation(
+                    status: .partial,
+                    reason: "当前教学模拟器暂不支持运算符 \(binary.operator.rawValue)。"
+                )
+            }
+
+        case let fnExpr as FunctionExpression:
+            return try mapAggregateFunction(fnExpr)
+
+        case is SubqueryExpression, is ExistsExpression:
+            throw TeachingMappingDegradation(
+                status: .partial,
+                reason: "当前教学模拟器暂不支持子查询（IN/EXISTS）动态模拟。"
+            )
+
+        default:
+            throw TeachingMappingDegradation(
+                status: .partial,
+                reason: "当前教学模拟器暂不支持该复杂表达式。"
+            )
+        }
+    }
+
+    func mapAggregateFunction(_ fnExpr: FunctionExpression) throws -> SQLExprAST {
+        if fnExpr.overClause != nil {
+            throw TeachingMappingDegradation(
+                status: .partial,
+                reason: "当前教学模拟器暂不支持窗口函数（OVER）。"
+            )
+        }
+        guard let aggFunc = SQLAggregateFuncAST(rawValue: fnExpr.name.uppercased()) else {
+            throw TeachingMappingDegradation(
+                status: .partial,
+                reason: "当前教学模拟器暂不支持函数 \(fnExpr.name)。"
+            )
+        }
+        if fnExpr.arguments.isEmpty {
+            guard aggFunc == .count else {
+                throw TeachingMappingDegradation(status: .partial, reason: "\(aggFunc.rawValue) 缺少参数。")
+            }
+            return .aggregate(funcName: .count, isStar: true, qualifier: nil, columnName: nil)
+        }
+        guard fnExpr.arguments.count == 1 else {
+            throw TeachingMappingDegradation(status: .partial, reason: "聚合函数 \(aggFunc.rawValue) 仅支持单参数。")
+        }
+        let arg = fnExpr.arguments[0]
+        if let idArg = arg as? IdentifierExpression {
+            if idArg.name == "*" {
+                guard aggFunc == .count else {
+                    throw TeachingMappingDegradation(status: .partial, reason: "\(aggFunc.rawValue) 不支持 * 参数。")
+                }
+                return .aggregate(funcName: .count, isStar: true, qualifier: nil, columnName: nil)
+            }
+            let (q, col) = splitQualifiedIdentifier(idArg.name)
+            return .aggregate(funcName: aggFunc, isStar: false, qualifier: q, columnName: col)
+        }
+        if let rawArg = arg as? RawExpression, rawArg.sql.trimmingCharacters(in: .whitespacesAndNewlines) == "*" {
+            guard aggFunc == .count else {
+                throw TeachingMappingDegradation(status: .partial, reason: "\(aggFunc.rawValue) 不支持 * 参数。")
+            }
+            return .aggregate(funcName: .count, isStar: true, qualifier: nil, columnName: nil)
+        }
+        throw TeachingMappingDegradation(status: .partial, reason: "聚合函数 \(aggFunc.rawValue) 仅支持字段参数。")
+    }
+
+    func splitQualifiedIdentifier(_ raw: String) -> (String?, String) {
+        let parts = raw.split(separator: ".", omittingEmptySubsequences: false).map {
+            stripIdentifierQuotes(String($0))
+        }
+        if parts.count >= 2 {
+            return (parts[parts.count - 2], parts[parts.count - 1])
+        }
+        return (nil, stripIdentifierQuotes(raw))
+    }
+
+    func stripIdentifierQuotes(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.count >= 2 {
+            if (trimmed.hasPrefix("`") && trimmed.hasSuffix("`")) ||
+               (trimmed.hasPrefix("\"") && trimmed.hasSuffix("\"")) {
+                return String(trimmed.dropFirst().dropLast())
+            }
+        }
+        return trimmed
+    }
+
+    func formatExpr(_ expr: SQLExprAST) -> String {
+        switch expr {
+        case let .column(q, name):
+            return q.map { "\($0).\(name)" } ?? name
+        case let .aggregate(fn, isStar, q, col):
+            if isStar { return "\(fn.rawValue)(*)" }
+            let target = q.map { "\($0).\(col ?? "")" } ?? (col ?? "")
+            return "\(fn.rawValue)(\(target))"
+        case let .number(_, raw):
+            return raw
+        case let .string(value):
+            return "'\(value)'"
+        case let .bool(value):
+            return value ? "TRUE" : "FALSE"
+        case .null:
+            return "NULL"
+        case let .isNull(inner, negated):
+            return "\(formatExpr(inner)) IS \(negated ? "NOT NULL" : "NULL")"
+        case let .comparison(lhs, op, rhs):
+            return "\(formatExpr(lhs)) \(op) \(formatExpr(rhs))"
+        case let .and(lhs, rhs):
+            return "\(formatExpr(lhs)) AND \(formatExpr(rhs))"
+        case let .or(lhs, rhs):
+            return "\(formatExpr(lhs)) OR \(formatExpr(rhs))"
+        case let .not(inner):
+            return "NOT \(formatExpr(inner))"
+        }
+    }
+
+    func slice(_ sql: String, range: SQLSourceRange) -> String {
+        let safeStart = max(0, min(range.start, sql.count))
+        let safeEnd = max(safeStart, min(range.end, sql.count))
+        let startIndex = sql.index(sql.startIndex, offsetBy: safeStart)
+        let endIndex = sql.index(sql.startIndex, offsetBy: safeEnd)
+        return String(sql[startIndex..<endIndex])
+    }
+
+    func locateCTERanges(in sql: String, count: Int) -> [SQLSourceRange] {
+        guard count > 0 else { return [] }
+        let scanner = TopLevelKeywordScanner(sql: sql)
+        var ranges: [SQLSourceRange] = []
+        var searchFrom = 0
+        if let withPos = scanner.firstTopLevelKeyword("WITH", from: 0) {
+            searchFrom = withPos.end
+        }
+        for _ in 0..<count {
+            guard let asPos = scanner.firstTopLevelKeyword("AS", from: searchFrom),
+                  let openParen = scanner.firstTopLevelChar("(", from: asPos.end),
+                  let closeParen = scanner.matchingParen(fromOpenIndex: openParen)
+            else {
+                break
+            }
+            let nameStart = scanner.firstNonWhitespaceOffset(from: searchFrom) ?? searchFrom
+            ranges.append(SQLSourceRange(start: nameStart, end: closeParen + 1))
+            searchFrom = closeParen + 1
+            if let comma = scanner.firstTopLevelChar(",", from: searchFrom) {
+                searchFrom = comma + 1
+            }
+        }
+        return ranges
+    }
+}
+
+private struct SQLClauseLocator {
+    let sql: String
+    let baseOffset: Int
+    private let scanner: TopLevelKeywordScanner
+    private let clauseOrder: [(keyword: String, range: SQLSourceRange)]
+
+    init(sql: String, baseOffset: Int) {
+        self.sql = sql
+        self.baseOffset = baseOffset
+        self.scanner = TopLevelKeywordScanner(sql: sql)
+
+        let keywords = ["SELECT", "FROM", "WHERE", "GROUP", "HAVING", "ORDER", "LIMIT"]
+        var found: [(String, Int, Int)] = []
+        for kw in keywords {
+            if let match = scanner.firstTopLevelKeyword(kw, from: 0) {
+                found.append((kw, match.start, match.end))
+            }
+        }
+        found.sort { $0.1 < $1.1 }
+
+        var computed: [(String, SQLSourceRange)] = []
+        for idx in found.indices {
+            let start = found[idx].1
+            let end = idx + 1 < found.count ? found[idx + 1].1 : sql.count
+            let trimmedEnd = scanner.trimmedEndOffset(from: start, to: end)
+            computed.append((found[idx].0, SQLSourceRange(start: baseOffset + start, end: baseOffset + trimmedEnd)))
+        }
+        self.clauseOrder = computed
+    }
+
+    func selectRange() -> SQLSourceRange {
+        clauseRange(keyword: "SELECT")
+    }
+
+    func fromRange() -> SQLSourceRange {
+        let full = clauseRange(keyword: "FROM")
+        let joinPositions = scanner.topLevelJoinStarts()
+        let localFromStart = full.start - baseOffset
+        if let firstJoin = joinPositions.first(where: { $0 > localFromStart && ($0 + baseOffset) < full.end }) {
+            let trimmedEnd = scanner.trimmedEndOffset(from: localFromStart, to: firstJoin)
+            return SQLSourceRange(start: full.start, end: baseOffset + trimmedEnd)
+        }
+        return full
+    }
+
+    func joinRanges(count: Int) -> [SQLSourceRange] {
+        guard count > 0 else { return [] }
+        let joinStarts = scanner.topLevelJoinStarts()
+        let fromEnd = clauseRange(keyword: "FROM").end - baseOffset
+        var result: [SQLSourceRange] = []
+        for idx in 0..<min(count, joinStarts.count) {
+            let start = joinStarts[idx]
+            let nextStart = idx + 1 < joinStarts.count ? joinStarts[idx + 1] : fromEnd
+            let trimmedEnd = scanner.trimmedEndOffset(from: start, to: nextStart)
+            result.append(SQLSourceRange(start: baseOffset + start, end: baseOffset + trimmedEnd))
+        }
+        return result
+    }
+
+    func conditionText(inJoinRange range: SQLSourceRange) -> String? {
+        let localStart = max(0, range.start - baseOffset)
+        let localEnd = max(localStart, min(sql.count, range.end - baseOffset))
+        let startIdx = sql.index(sql.startIndex, offsetBy: localStart)
+        let endIdx = sql.index(sql.startIndex, offsetBy: localEnd)
+        let slice = String(sql[startIdx..<endIdx])
+        let localScanner = TopLevelKeywordScanner(sql: slice)
+        guard let onMatch = localScanner.firstTopLevelKeyword("ON", from: 0) else { return nil }
+        let bodyStart = slice.index(slice.startIndex, offsetBy: onMatch.end)
+        return String(slice[bodyStart...]).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func clauseRange(keyword: String) -> SQLSourceRange {
+        clauseOrder.first(where: { $0.keyword == keyword })?.range
+            ?? SQLSourceRange(start: baseOffset, end: baseOffset + sql.count)
+    }
+
+    func clauseBodyText(keyword: String) -> String? {
+        guard let range = clauseOrder.first(where: { $0.keyword == keyword })?.range else { return nil }
+        let localStart = max(0, range.start - baseOffset)
+        let localEnd = max(localStart, min(sql.count, range.end - baseOffset))
+        guard let kwMatch = scanner.firstTopLevelKeyword(keyword, from: localStart) else { return nil }
+        var bodyStart = kwMatch.end
+        if keyword == "GROUP" || keyword == "ORDER",
+           let byMatch = scanner.firstTopLevelKeyword("BY", from: bodyStart),
+           byMatch.start < localEnd {
+            bodyStart = byMatch.end
+        }
+        let sIdx = sql.index(sql.startIndex, offsetBy: min(bodyStart, localEnd))
+        let eIdx = sql.index(sql.startIndex, offsetBy: localEnd)
+        let text = String(sql[sIdx..<eIdx]).trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
+}
+
+private struct TopLevelKeywordScanner {
+    private let chars: [Character]
+
+    init(sql: String) {
+        self.chars = Array(sql)
+    }
+
+    func firstTopLevelKeyword(_ target: String, from startOffset: Int) -> (start: Int, end: Int)? {
+        let upperTarget = target.uppercased()
+        var quote: Character?
+        var inLineComment = false
+        var inBlockComment = false
+        var depth = 0
+        var i = max(0, startOffset)
+
+        while i < chars.count {
+            let c = chars[i]
+            let next: Character? = i + 1 < chars.count ? chars[i + 1] : nil
+            if inLineComment {
+                if c == "\n" || c == "\r" { inLineComment = false }
+                i += 1; continue
+            }
+            if inBlockComment {
+                if c == "*", next == "/" { inBlockComment = false; i += 2; continue }
+                i += 1; continue
+            }
+            if let q = quote {
+                if c == q {
+                    if next == q { i += 2; continue }
+                    quote = nil
+                }
+                i += 1; continue
+            }
+            if c == "-", next == "-" { inLineComment = true; i += 2; continue }
+            if c == "/", next == "*" { inBlockComment = true; i += 2; continue }
+            if c == "'" || c == "\"" || c == "`" { quote = c; i += 1; continue }
+            if c == "(" { depth += 1; i += 1; continue }
+            if c == ")" { depth = max(0, depth - 1); i += 1; continue }
+
+            if depth == 0 && (c.isLetter || c == "_") {
+                let start = i
+                var word = ""
+                while i < chars.count && (chars[i].isLetter || chars[i].isNumber || chars[i] == "_") {
+                    word.append(chars[i])
+                    i += 1
+                }
+                if word.uppercased() == upperTarget {
+                    return (start, i)
+                }
+                continue
+            }
+            i += 1
+        }
+        return nil
+    }
+
+    func topLevelJoinStarts() -> [Int] {
+        var starts: [Int] = []
+        var offset = 0
+        while let joinMatch = firstTopLevelKeyword("JOIN", from: offset) {
+            var start = joinMatch.start
+            let prefixKeywords = ["INNER", "LEFT", "RIGHT", "FULL", "CROSS"]
+            let before = String(chars[offset..<joinMatch.start])
+            for kw in prefixKeywords {
+                if let prev = TopLevelKeywordScanner(sql: before).firstTopLevelKeyword(kw, from: 0) {
+                    let afterPrev = String(before[before.index(before.startIndex, offsetBy: prev.end)...])
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    if afterPrev.isEmpty {
+                        start = offset + prev.start
+                        break
+                    }
+                }
+            }
+            starts.append(start)
+            offset = joinMatch.end
+        }
+        return starts
+    }
+
+    func firstTopLevelChar(_ target: Character, from startOffset: Int) -> Int? {
+        var quote: Character?
+        var depth = 0
+        var i = max(0, startOffset)
+        while i < chars.count {
+            let c = chars[i]
+            if let q = quote {
+                if c == q { quote = nil }
+                i += 1; continue
+            }
+            if c == "'" || c == "\"" || c == "`" { quote = c; i += 1; continue }
+            if depth == 0 && c == target { return i }
+            if c == "(" { depth += 1 }
+            else if c == ")" { depth = max(0, depth - 1) }
+            i += 1
+        }
+        return nil
+    }
+
+    func matchingParen(fromOpenIndex openIndex: Int) -> Int? {
+        var quote: Character?
+        var depth = 0
+        var i = openIndex
+        while i < chars.count {
+            let c = chars[i]
+            if let q = quote {
+                if c == q { quote = nil }
+                i += 1; continue
+            }
+            if c == "'" || c == "\"" || c == "`" { quote = c; i += 1; continue }
+            if c == "(" { depth += 1 }
+            else if c == ")" {
+                depth -= 1
+                if depth == 0 { return i }
+            }
+            i += 1
+        }
+        return nil
+    }
+
+    func firstNonWhitespaceOffset(from startOffset: Int) -> Int? {
+        var i = max(0, startOffset)
+        while i < chars.count {
+            if !chars[i].isWhitespace { return i }
+            i += 1
+        }
+        return nil
+    }
+
+    func trimmedEndOffset(from start: Int, to end: Int) -> Int {
+        var i = min(end, chars.count)
+        while i > start && chars[i - 1].isWhitespace {
+            i -= 1
+        }
+        return i
     }
 }

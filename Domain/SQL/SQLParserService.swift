@@ -36,19 +36,22 @@ struct SQLParseResult: Equatable, Sendable {
     let statementKind: SQLStatementKind
     let normalizedSQL: String?
     let astSummary: SQLASTSummary?
+    let queryAST: SQLQueryAST?
 
     init(
         status: SQLParseStatus,
         dialect: SQLDialect,
         statementKind: SQLStatementKind,
         normalizedSQL: String?,
-        astSummary: SQLASTSummary? = nil
+        astSummary: SQLASTSummary? = nil,
+        queryAST: SQLQueryAST? = nil
     ) {
         self.status = status
         self.dialect = dialect
         self.statementKind = statementKind
         self.normalizedSQL = normalizedSQL
         self.astSummary = astSummary
+        self.queryAST = queryAST
     }
 }
 
