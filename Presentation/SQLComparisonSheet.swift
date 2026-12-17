@@ -8,7 +8,7 @@ struct SQLComparisonSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
+            HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("SQL 对比模式")
                         .font(.headline)
@@ -16,16 +16,13 @@ struct SQLComparisonSheet: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Spacer()
-                Picker("方言", selection: $viewModel.dialect) {
-                    Text("自动").tag(SQLDialect.auto)
-                    Text("MySQL").tag(SQLDialect.mysql)
-                    Text("PostgreSQL").tag(SQLDialect.postgresql)
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 240)
+
+                Spacer(minLength: 16)
 
                 Button("关闭") { dismiss() }
+                    .buttonStyle(.bordered)
+                    .fixedSize()
+                    .keyboardShortcut(.cancelAction)
             }
 
             HStack(spacing: 8) {
@@ -35,6 +32,7 @@ struct SQLComparisonSheet: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .fixedSize()
                 }
 
                 if !currentEditorSQL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -43,9 +41,20 @@ struct SQLComparisonSheet: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
+                    .fixedSize()
                 }
 
-                Spacer()
+                Spacer(minLength: 12)
+
+                Picker("方言", selection: $viewModel.dialect) {
+                    Text("自动").tag(SQLDialect.auto)
+                    Text("MySQL").tag(SQLDialect.mysql)
+                    Text("PostgreSQL").tag(SQLDialect.postgresql)
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .frame(width: 210)
+                .fixedSize()
 
                 Button {
                     viewModel.runComparison(tables: tables)
@@ -53,6 +62,7 @@ struct SQLComparisonSheet: View {
                     Label("执行对比", systemImage: "arrow.left.arrow.right")
                 }
                 .buttonStyle(.borderedProminent)
+                .fixedSize()
                 .disabled(viewModel.isRunning)
             }
 
